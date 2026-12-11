@@ -1,0 +1,3215 @@
+---
+title: "invertcommcode_RDAs"
+author: "Colleen Cosgrove"
+date: "2026-11-17"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## This markdown file holds all of the RDA analyses from the invertcommcode project. These include the FULL community dataset, not the order specific analyses for the sake of "brevity" and cleanliness. 
+## The first portions are the Flying inverts using euclidean distance, then the ground-dwelling inverts using euclidean distance and then the repeat with jaccard distance to attempt to appropriately weight the offset from the uneveness from the Drosophilidae family counts.
+```{r load packages}
+library(vegan)
+library(ggplot2)
+```
+
+## -------------------------- FLYING INVERTS ---------------------------
+```{r Load tree data}
+#Load Data
+commdata=read.csv("C:/Users/crc31/OneDrive/Documents/School/Research/Data/Inverts/invertcomm/invertcommdata.csv", header=T)
+treedata=read.csv("C:/Users/crc31/Dropbox/Jennings 2016/New Adult Basal Area.csv")
+soildata=read.csv("C:/Users/crc31/OneDrive/Documents/GitHub/JenningsTreeCommunity/soildataMay08fortreeplots.csv")
+dim(soildata)
+treedata[is.na(treedata)] <- 0
+treedata=treedata[treedata$ecosys!="S",] #Remove the stream plots -- Will need to put these back in when I fix the commdata$ecosystem columns.
+dim(treedata)
+##Tree SPP which are OVER 1% of total basal area: ACERUB, ACESAC, CARCOR, CAROVA, FAGAME, FRAAME, LIRTUP, PLAOCC, POPDEL, PRUSER, QUEALB, QUEPAL, QUERUB, TILAME
+
+##Combine tree data and hellinger transform
+tree.ringsum=treedata[1:83,]
+for(i in 1:83) {
+	tree.ringsum3=treedata[i,10:42]+treedata[i+83,10:42]+treedata[i+166,10:42]  }
+for(i in 1:83) {
+	tree.ringsum2=treedata[i,10:42]+treedata[i+83,10:42] }
+for(i in 1:83) {
+	tree.ringsum1=treedata[i,10:42] }
+rownames(tree.ringsum)=tree.ringsum[,1]
+
+tree.rowsums=apply(tree.ringsum[10:42],1,sum)
+tree.hel=tree.ringsum
+tree.hel[,10:42]=tree.hel[,10:42]/tree.rowsums
+tree.hel[,10:42]=sqrt(tree.hel[,10:42])
+
+dim(commdata)
+
+#merge soil and tree data with commdata
+commdata=merge(commdata,soildata, by="Plot")
+commdata=merge(commdata,tree.hel)
+
+#Separate out dates for future lines of code:
+date4=commdata[commdata$Date=="10.15.16",]
+date2=commdata[commdata$Date=="5.5.16",]
+date3=commdata[commdata$Date=="8.10.16",]
+date1=commdata[commdata$Date=="10.6.15",]
+```
+
+#### EUCLIDEAN DISTANCE  ####
+```{r RDA DATE1}
+## Remove fruitflies from the analyses
+#rdadate1=commdata[commdata$Date=="10.6.15",which(colnames(commdata)!="Drosophilidae..Drosophila"&colnames(commdata)!="Drosophilidae..Microdrosophila"&colnames(commdata)!="Drosophilidae..Mycodrosophila")]
+rdadate1=date1[,c(1:80,84:233)]
+dim(rdadate1)
+
+#### All plots ####
+tree.hel.soil=rdadate1
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+dim(rdadate1)
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:268])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our PCNM variables
+hel.rda.all.pcnm.none=rda(tree.hel.all.pcnm[,8:155]~1)
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:268])
+
+hel.rda.all.pcnm.full=rda(tree.hel.all.pcnm[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27+tree.hel.all.pcnm$PCNM28+tree.hel.all.pcnm$PCNM29+tree.hel.all.pcnm$PCNM30+tree.hel.all.pcnm$PCNM31+tree.hel.all.pcnm$PCNM32+tree.hel.all.pcnm$PCNM33+tree.hel.all.pcnm$PCNM34+tree.hel.all.pcnm$PCNM35+tree.hel.all.pcnm$PCNM36+tree.hel.all.pcnm$PCNM37+tree.hel.all.pcnm$PCNM38)
+
+tree.sel=ordiR2step(hel.rda.all.pcnm.none,scope=formula(hel.rda.all.pcnm.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(234,232)])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(rdadate1[,8:155]~rdadate1$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+#### Core plots ####
+tree.hel.soil=rdadate1[rdadate1$EP=="Core",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+dim(rdadate1)
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:249])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our PCNM variables
+hel.rda.all.pcnm.none=rda(tree.hel.all.pcnm[,8:155]~1)
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:249])
+
+hel.rda.all.pcnm.full=rda(tree.hel.all.pcnm[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19)
+
+tree.sel=ordiR2step(hel.rda.all.pcnm.none,scope=formula(hel.rda.all.pcnm.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(249,232,231,236,234)])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155]~tree.hel.soil$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+
+#### CORE+EDGE ####
+tree.hel.soil=rdadate1[rdadate1$EP=="Core"|rdadate1$EP=="Edge",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:262])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our PCNM variables
+hel.rda.all.pcnm.none=rda(tree.hel.all.pcnm[,8:155]~1)
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:262])
+
+hel.rda.all.pcnm.full=rda(tree.hel.all.pcnm[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27+tree.hel.all.pcnm$PCNM28+tree.hel.all.pcnm$PCNM29+tree.hel.all.pcnm$PCNM30+tree.hel.all.pcnm$PCNM31+tree.hel.all.pcnm$PCNM32)
+
+tree.sel=ordiR2step(hel.rda.all.pcnm.none,scope=formula(hel.rda.all.pcnm.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(258,232:234,238)])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(rdadate1[,8:155]~rdadate1$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+## Variance partitioning
+varpart(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(172,176)], tree.hel.all.pcnm[,c(234,254,246,233,241)])
+## Check to see if it's significant when PCNM and soil come first.
+hel.rda.all.partpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(172,176)], tree.hel.all.pcnm[,c(234,254,246,233,241)])
+anova(hel.rda.all.partpcnm)
+# Yes.
+hel.rda.all.partsoil=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(234,254,246,233,241)], tree.hel.all.pcnm[,c(172,176)])
+anova(hel.rda.all.partsoil)
+```
+
+```{r RDA DATE2}
+## Remove fruitflies from the analyses
+#rdadate2=commdata[commdata$Date=="5.5.16",which(colnames(commdata)!="Drosophilidae..Drosophila"&colnames(commdata)!="Drosophilidae..Microdrosophila"&colnames(commdata)!="Drosophilidae..Mycodrosophila")]
+rdadate2=date2[,c(1:80,84:233)]
+dim(rdadate2)
+
+#### All plots ####
+tree.hel.soil=rdadate2
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Forward selection
+hel.rda.fulsoil.none = rda(tree.hel.soil[,8:155]~1)
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+
+hel.rda.fulsoil.full=rda(tree.hel.soil[,8:155]~tree.hel.soil$Ptot_long+tree.hel.soil$Po_long+tree.hel.soil$pH_long+tree.hel.soil$moist_long+tree.hel.soil$ps1_long+tree.hel.soil$ps2_long+tree.hel.soil$percc_long+tree.hel.soil$cton_long+tree.hel.soil$Ptot_nug+tree.hel.soil$Po_nug+tree.hel.soil$pH_nug+tree.hel.soil$moist_nug+tree.hel.soil$ps1_nug+tree.hel.soil$ps2_nug+tree.hel.soil$percc_nug+tree.hel.soil$pomc_nug+tree.hel.soil$cton_nug+tree.hel.soil$Ptot_short+tree.hel.soil$Po_short+tree.hel.soil$pH_short+tree.hel.soil$moist_short+tree.hel.soil$ps1_short+tree.hel.soil$percc_short+tree.hel.soil$pomc_short+tree.hel.soil$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,c(168,181,179)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+
+###INVERT BY TREE DATA
+dim(rdadate1)
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:268])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(rdadate1[,8:155]~rdadate1$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+#### Core plots ####
+tree.hel.soil=rdadate2[rdadate2$EP=="Core",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:249])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155]~tree.hel.soil$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+
+#### CORE+EDGE ####
+tree.hel.soil=rdadate2[rdadate2$EP=="Core"|rdadate2$EP=="Edge",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Forward selection
+hel.rda.fulsoil.none = rda(tree.hel.soil[,8:155]~1)
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+
+hel.rda.fulsoil.full=rda(tree.hel.soil[,8:155]~tree.hel.soil$Ptot_long+tree.hel.soil$Po_long+tree.hel.soil$pH_long+tree.hel.soil$moist_long+tree.hel.soil$ps1_long+tree.hel.soil$ps2_long+tree.hel.soil$percc_long+tree.hel.soil$cton_long+tree.hel.soil$Ptot_nug+tree.hel.soil$Po_nug+tree.hel.soil$pH_nug+tree.hel.soil$moist_nug+tree.hel.soil$ps1_nug+tree.hel.soil$ps2_nug+tree.hel.soil$percc_nug+tree.hel.soil$pomc_nug+tree.hel.soil$cton_nug+tree.hel.soil$Ptot_short+tree.hel.soil$Po_short+tree.hel.soil$pH_short+tree.hel.soil$moist_short+tree.hel.soil$ps1_short+tree.hel.soil$percc_short+tree.hel.soil$pomc_short+tree.hel.soil$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,c(168)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:262])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(rdadate2[,8:155]~rdadate2$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+```
+
+```{r RDA DATE3}
+## Remove fruitflies from the analyses
+#rdadate3=commdata[commdata$Date=="8.10.16",which(colnames(commdata)!="Drosophilidae..Drosophila"&colnames(commdata)!="Drosophilidae..Microdrosophila"&colnames(commdata)!="Drosophilidae..Mycodrosophila")]
+rdadate3=date3[,c(1:80,84:233)]
+dim(rdadate3)
+
+#### All plots ####
+tree.hel.soil=rdadate3
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Forward selection
+hel.rda.fulsoil.none = rda(tree.hel.soil[,8:155]~1)
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+
+hel.rda.fulsoil.full=rda(tree.hel.soil[,8:155]~tree.hel.soil$Ptot_long+tree.hel.soil$Po_long+tree.hel.soil$pH_long+tree.hel.soil$moist_long+tree.hel.soil$ps1_long+tree.hel.soil$ps2_long+tree.hel.soil$percc_long+tree.hel.soil$cton_long+tree.hel.soil$Ptot_nug+tree.hel.soil$Po_nug+tree.hel.soil$pH_nug+tree.hel.soil$moist_nug+tree.hel.soil$ps1_nug+tree.hel.soil$ps2_nug+tree.hel.soil$percc_nug+tree.hel.soil$pomc_nug+tree.hel.soil$cton_nug+tree.hel.soil$Ptot_short+tree.hel.soil$Po_short+tree.hel.soil$pH_short+tree.hel.soil$moist_short+tree.hel.soil$ps1_short+tree.hel.soil$percc_short+tree.hel.soil$pomc_short+tree.hel.soil$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,c(168,177,175)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+
+###INVERT BY TREE DATA
+dim(rdadate3)
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:267])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(rdadate3[,8:155]~rdadate3$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+#### Core plots ####
+tree.hel.soil=rdadate3[rdadate3$EP=="Core",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:249])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155]~tree.hel.soil$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+
+#### CORE+EDGE ####
+tree.hel.soil=rdadate3[rdadate3$EP=="Core"|rdadate3$EP=="Edge",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:261])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(rdadate3[,8:155]~rdadate3$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+```
+
+```{r RDA DATE4}
+## Remove fruitflies from the analyses
+#rdadate4=commdata[commdata$Date=="10.15.16",which(colnames(commdata)!="Drosophilidae..Drosophila"&colnames(commdata)!="Drosophilidae..Microdrosophila"&colnames(commdata)!="Drosophilidae..Mycodrosophila")]
+rdadate4=date4[,c(1:80,84:233)]
+dim(rdadate4)
+
+#### All plots ####
+tree.hel.soil=rdadate4
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Forward selection
+hel.rda.fulsoil.none = rda(tree.hel.soil[,8:155]~1)
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+
+hel.rda.fulsoil.full=rda(tree.hel.soil[,8:155]~tree.hel.soil$Ptot_long+tree.hel.soil$Po_long+tree.hel.soil$pH_long+tree.hel.soil$moist_long+tree.hel.soil$ps1_long+tree.hel.soil$ps2_long+tree.hel.soil$percc_long+tree.hel.soil$cton_long+tree.hel.soil$Ptot_nug+tree.hel.soil$Po_nug+tree.hel.soil$pH_nug+tree.hel.soil$moist_nug+tree.hel.soil$ps1_nug+tree.hel.soil$ps2_nug+tree.hel.soil$percc_nug+tree.hel.soil$pomc_nug+tree.hel.soil$cton_nug+tree.hel.soil$Ptot_short+tree.hel.soil$Po_short+tree.hel.soil$pH_short+tree.hel.soil$moist_short+tree.hel.soil$ps1_short+tree.hel.soil$percc_short+tree.hel.soil$pomc_short+tree.hel.soil$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,c(173,167,168,182)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+
+###INVERT BY TREE DATA
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Forward selection
+hel.rda.fulsoil.none = rda(tree.hel.soil[,8:155]~1)
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,195:229])
+
+hel.rda.fulsoil.full=rda(tree.hel.soil[,8:155]~tree.hel.soil$ACERUB+tree.hel.soil$ACESAC+tree.hel.soil$ACESIL+tree.hel.soil$BETALL+tree.hel.soil$CARCAR+tree.hel.soil$CARCOR+tree.hel.soil$CAROVA+tree.hel.soil$CARTOM+tree.hel.soil$CORFLO+tree.hel.soil$CRAPUN+tree.hel.soil$FAGAME+tree.hel.soil$FRAAME+tree.hel.soil$FRANIG+tree.hel.soil$HAMVIR+tree.hel.soil$LIRTUP+tree.hel.soil$MAGACU+tree.hel.soil$MALCOR+tree.hel.soil$NYSSYL+tree.hel.soil$OSTVIR+tree.hel.soil$PLAOCC+tree.hel.soil$POPDEL+tree.hel.soil$POPGRA+tree.hel.soil$PRUSER+tree.hel.soil$QUEALB+tree.hel.soil$QUEBIC+tree.hel.soil$QUEPAL+tree.hel.soil$QUERUB+tree.hel.soil$SALNIG+tree.hel.soil$SASALB+tree.hel.soil$TILAME+tree.hel.soil$TOXVER+tree.hel.soil$ULMAME+tree.hel.soil$ULMRUB+tree.hel.soil$ULMSP+tree.hel.soil$VIBLEN)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,c(228,206)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:263])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our PCNM variables
+hel.rda.all.pcnm.none=rda(tree.hel.all.pcnm[,8:155]~1)
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:263])
+
+hel.rda.all.pcnm.full=rda(tree.hel.all.pcnm[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27+tree.hel.all.pcnm$PCNM28+tree.hel.all.pcnm$PCNM29+tree.hel.all.pcnm$PCNM30+tree.hel.all.pcnm$PCNM31+tree.hel.all.pcnm$PCNM32+tree.hel.all.pcnm$PCNM33)
+
+tree.sel=ordiR2step(hel.rda.all.pcnm.none,scope=formula(hel.rda.all.pcnm.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(232,257,252,243,237)])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+## Variance partitioning
+varpart(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(232,257,252,243,237)],tree.hel.all.pcnm[,c(173,167,168,182)],tree.hel.soil[,c(228,206)])
+## Check to see if it's significant when PCNM and soil come first.
+hel.rda.all.partpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(169,172,173,182,174)], tree.hel.all.pcnm[,c(232,257,252,243,237,255)])
+anova(hel.rda.all.partpcnm)
+# Yes.
+hel.rda.all.partsoil=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(232,257,252,243,237,255)], tree.hel.all.pcnm[,c(169,172,173,182,174)])
+anova(hel.rda.all.partsoil)
+# Yes.
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(rdadate4[,8:155]~rdadate4$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+#### Core plots ####
+tree.hel.soil=rdadate4[rdadate4$EP=="Core",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:249])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+#forward selection for our PCNM variables
+hel.rda.all.pcnm.none=rda(tree.hel.all.pcnm[,8:155]~1)
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:257])
+
+hel.rda.all.pcnm.full=rda(tree.hel.all.pcnm[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27)
+
+tree.sel=ordiR2step(hel.rda.all.pcnm.none,scope=formula(hel.rda.all.pcnm.full),Pin=0.05,R2scope=TRUE)
+tree.sel ## no selected PCNMs
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:249])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155]~tree.hel.soil$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+
+#### CORE+EDGE ####
+tree.hel.soil=rdadate4[rdadate4$EP=="Core"|rdadate4$EP=="Edge",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Forward selection
+hel.rda.fulsoil.none = rda(tree.hel.soil[,8:155]~1)
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,165:189])
+
+hel.rda.fulsoil.full=rda(tree.hel.soil[,8:155]~tree.hel.soil$Ptot_long+tree.hel.soil$Po_long+tree.hel.soil$pH_long+tree.hel.soil$moist_long+tree.hel.soil$ps1_long+tree.hel.soil$ps2_long+tree.hel.soil$percc_long+tree.hel.soil$cton_long+tree.hel.soil$Ptot_nug+tree.hel.soil$Po_nug+tree.hel.soil$pH_nug+tree.hel.soil$moist_nug+tree.hel.soil$ps1_nug+tree.hel.soil$ps2_nug+tree.hel.soil$percc_nug+tree.hel.soil$pomc_nug+tree.hel.soil$cton_nug+tree.hel.soil$Ptot_short+tree.hel.soil$Po_short+tree.hel.soil$pH_short+tree.hel.soil$moist_short+tree.hel.soil$ps1_short+tree.hel.soil$percc_short+tree.hel.soil$pomc_short+tree.hel.soil$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155], tree.hel.soil[,c(169,173,168,171)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+hel.rda.fulsoil = rda(tree.hel.soil[,8:155],tree.hel.soil[,c(195:229)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:259])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our PCNM variables
+hel.rda.all.pcnm.none=rda(tree.hel.all.pcnm[,8:155]~1)
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:259])
+
+hel.rda.all.pcnm.full=rda(tree.hel.all.pcnm[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27+tree.hel.all.pcnm$PCNM28+tree.hel.all.pcnm$PCNM29+tree.hel.all.pcnm$PCNM30)
+
+tree.sel=ordiR2step(hel.rda.all.pcnm.none,scope=formula(hel.rda.all.pcnm.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(251,233)])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+## Variance partitioning
+varpart(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(251,233)],tree.hel.all.pcnm[,c(169,173,168,171)])
+## Check to see if it's significant when PCNM and soil come first.
+hel.rda.all.partpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(169,173,168,171)], tree.hel.all.pcnm[,c(251,233)])
+anova(hel.rda.all.partpcnm)
+# Yes.
+hel.rda.all.partsoil=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(251,233)], tree.hel.all.pcnm[,c(169,173,168,171)])
+anova(hel.rda.all.partsoil)
+# Yes.
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(rdadate4[,8:155]~rdadate4$Habitat)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+```
+
+#### JACCARD DISTANCE ####
+```{r RDA DATE1}
+## Remove fruitflies from the analyses
+#rdadate1=commdata[commdata$Date=="10.6.15",which(colnames(commdata)!="Drosophilidae..Drosophila"&colnames(commdata)!="Drosophilidae..Microdrosophila"&colnames(commdata)!="Drosophilidae..Mycodrosophila")]
+rdadate1=date1[,c(1:80,84:233)]
+dim(rdadate1)
+
+#### All plots ####
+tree.hel.soil=rdadate1
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(tree.hel.soil[,8:155]~tree.hel.soil$Ptot_long+tree.hel.soil$Po_long+tree.hel.soil$pH_long+tree.hel.soil$moist_long+tree.hel.soil$ps1_long+tree.hel.soil$ps2_long+tree.hel.soil$percc_long+tree.hel.soil$cton_long+tree.hel.soil$Ptot_nug+tree.hel.soil$Po_nug+tree.hel.soil$pH_nug+tree.hel.soil$moist_nug+tree.hel.soil$ps1_nug+tree.hel.soil$ps2_nug+tree.hel.soil$percc_nug+tree.hel.soil$pomc_nug+tree.hel.soil$cton_nug+tree.hel.soil$Ptot_short+tree.hel.soil$Po_short+tree.hel.soil$pH_short+tree.hel.soil$moist_short+tree.hel.soil$ps1_short+tree.hel.soil$percc_short+tree.hel.soil$pomc_short+tree.hel.soil$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.soil[,8:155] ~ as.matrix(tree.hel.soil[,c(172,175)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+
+###INVERT BY TREE DATA
+dim(rdadate1)
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:268])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+jac.rda.fulsoil.full=dbrda(tree.hel.soil[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27+tree.hel.all.pcnm$PCNM28+tree.hel.all.pcnm$PCNM29+tree.hel.all.pcnm$PCNM30+tree.hel.all.pcnm$PCNM31+tree.hel.all.pcnm$PCNM32+tree.hel.all.pcnm$PCNM33+tree.hel.all.pcnm$PCNM34+tree.hel.all.pcnm$PCNM35+tree.hel.all.pcnm$PCNM36+tree.hel.all.pcnm$PCNM37+tree.hel.all.pcnm$PCNM38)
+
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,8:155] ~ as.matrix(tree.hel.all.pcnm[,c(266,234)]), dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(rdadate1[,8:155] ~ rdadate1$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+## Variance partitioning
+varpart(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(172,175)],tree.hel.all.pcnm[,c(266,234)])
+## Check to see if it's significant when PCNM and soil come first.
+hel.rda.all.partpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(172,175)], tree.hel.all.pcnm[,c(266,234)])
+anova(hel.rda.all.partpcnm)
+# Yes.
+hel.rda.all.partsoil=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(266,234)], tree.hel.all.pcnm[,c(172,175)])
+anova(hel.rda.all.partsoil)
+
+#### Core plots ####
+tree.hel.soil=rdadate1[rdadate1$EP=="Core",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:249])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our PCNM variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+jac.rda.fulsoil.full=dbrda(tree.hel.soil[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19)
+
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,8:155] ~ as.matrix(tree.hel.all.pcnm[,c(231,248)]), dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(rdadate1[,8:155] ~ rdadate1$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+
+#### CORE+EDGE ####
+tree.hel.soil=rdadate1[rdadate1$EP=="Core"|rdadate1$EP=="Edge",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(tree.hel.soil[,8:155]~tree.hel.soil$Ptot_long+tree.hel.soil$Po_long+tree.hel.soil$pH_long+tree.hel.soil$moist_long+tree.hel.soil$ps1_long+tree.hel.soil$ps2_long+tree.hel.soil$percc_long+tree.hel.soil$cton_long+tree.hel.soil$Ptot_nug+tree.hel.soil$Po_nug+tree.hel.soil$pH_nug+tree.hel.soil$moist_nug+tree.hel.soil$ps1_nug+tree.hel.soil$ps2_nug+tree.hel.soil$percc_nug+tree.hel.soil$pomc_nug+tree.hel.soil$cton_nug+tree.hel.soil$Ptot_short+tree.hel.soil$Po_short+tree.hel.soil$pH_short+tree.hel.soil$moist_short+tree.hel.soil$ps1_short+tree.hel.soil$percc_short+tree.hel.soil$pomc_short+tree.hel.soil$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.soil[,8:155] ~ as.matrix(tree.hel.soil[,c(167,178,177,175)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:262])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+jac.rda.fulsoil.full=dbrda(tree.hel.all.pcnm[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27+tree.hel.all.pcnm$PCNM28+tree.hel.all.pcnm$PCNM29+tree.hel.all.pcnm$PCNM30+tree.hel.all.pcnm$PCNM31+tree.hel.all.pcnm$PCNM32)
+
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,8:155] ~ as.matrix(tree.hel.all.pcnm[,c(237,234,262,256)]), dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(rdadate1[,8:155] ~ rdadate1$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+## Variance partitioning
+varpart(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(167,178,177,175)], tree.hel.all.pcnm[,c(237,234,262,256)])
+## Check to see if it's significant when PCNM and soil come first.
+jac.rda.all.partpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(167,178,177,175)], tree.hel.all.pcnm[,c(237,234,262,256)])
+anova(jac.rda.all.partpcnm)
+# Yes.
+jac.rda.all.partsoil=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(237,234,262,256)], tree.hel.all.pcnm[,c(167,178,177,175)])
+anova(jac.rda.all.partsoil)
+```
+
+```{r RDA date2}
+## Remove fruitflies from the analyses
+#rdadate2=commdata[commdata$Date=="10.6.15",which(colnames(commdata)!="Drosophilidae..Drosophila"&colnames(commdata)!="Drosophilidae..Microdrosophila"&colnames(commdata)!="Drosophilidae..Mycodrosophila")]
+rdadate2=date2[,c(1:80,84:233)]
+dim(rdadate2)
+
+#### All plots ####
+tree.hel.soil=rdadate2
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+dim(rdadate2)
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:268])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+#jac.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:268])
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree.hel.soil$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#### Core plots ####
+tree.hel.soil=rdadate2[rdadate2$EP=="Core",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:249])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our PCNM variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+jac.rda.fulsoil.full=dbrda(tree.hel.soil[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19)
+
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,8:155] ~ as.matrix(tree.hel.all.pcnm[,c(242,231)]), dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree.hel.soil$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+
+#### CORE+EDGE ####
+tree.hel.soil=rdadate2[rdadate2$EP=="Core"|rdadate2$EP=="Edge",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(tree.hel.soil[,8:155]~tree.hel.soil$Ptot_long+tree.hel.soil$Po_long+tree.hel.soil$pH_long+tree.hel.soil$moist_long+tree.hel.soil$ps1_long+tree.hel.soil$ps2_long+tree.hel.soil$percc_long+tree.hel.soil$cton_long+tree.hel.soil$Ptot_nug+tree.hel.soil$Po_nug+tree.hel.soil$pH_nug+tree.hel.soil$moist_nug+tree.hel.soil$ps1_nug+tree.hel.soil$ps2_nug+tree.hel.soil$percc_nug+tree.hel.soil$pomc_nug+tree.hel.soil$cton_nug+tree.hel.soil$Ptot_short+tree.hel.soil$Po_short+tree.hel.soil$pH_short+tree.hel.soil$moist_short+tree.hel.soil$ps1_short+tree.hel.soil$percc_short+tree.hel.soil$pomc_short+tree.hel.soil$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.soil[,8:155] ~ as.matrix(tree.hel.soil[,c(169,166)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:262])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our PCNM variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+jac.rda.fulsoil.full=dbrda(tree.hel.all.pcnm[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27+tree.hel.all.pcnm$PCNM28+tree.hel.all.pcnm$PCNM29+tree.hel.all.pcnm$PCNM30+tree.hel.all.pcnm$PCNM31+tree.hel.all.pcnm$PCNM32)
+
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,8:155] ~ as.matrix(tree.hel.all.pcnm[,c(250,233)]), dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree.hel.soil$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+## Variance partitioning
+varpart(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(169,166)], tree.hel.all.pcnm[,c(250,233)])
+## Check to see if it's significant when PCNM and soil come first.
+jac.rda.all.partpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(169,166)], tree.hel.all.pcnm[,c(250,233)])
+anova(jac.rda.all.partpcnm)
+# Yes.
+jac.rda.all.partsoil=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(250,233)], tree.hel.all.pcnm[,c(169,166)])
+anova(jac.rda.all.partsoil)
+```
+
+```{r RDA date3}
+## Remove fruitflies from the analyses
+#rdadate3=commdata[commdata$Date=="10.6.15",which(colnames(commdata)!="Drosophilidae..Drosophila"&colnames(commdata)!="Drosophilidae..Microdrosophila"&colnames(commdata)!="Drosophilidae..Mycodrosophila")]
+rdadate3=date3[,c(1:80,84:233)]
+dim(rdadate3)
+
+#### All plots ####
+tree.hel.soil=rdadate3
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(tree.hel.soil[,8:155]~tree.hel.soil$Ptot_long+tree.hel.soil$Po_long+tree.hel.soil$pH_long+tree.hel.soil$moist_long+tree.hel.soil$ps1_long+tree.hel.soil$ps2_long+tree.hel.soil$percc_long+tree.hel.soil$cton_long+tree.hel.soil$Ptot_nug+tree.hel.soil$Po_nug+tree.hel.soil$pH_nug+tree.hel.soil$moist_nug+tree.hel.soil$ps1_nug+tree.hel.soil$ps2_nug+tree.hel.soil$percc_nug+tree.hel.soil$pomc_nug+tree.hel.soil$cton_nug+tree.hel.soil$Ptot_short+tree.hel.soil$Po_short+tree.hel.soil$pH_short+tree.hel.soil$moist_short+tree.hel.soil$ps1_short+tree.hel.soil$percc_short+tree.hel.soil$pomc_short+tree.hel.soil$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.soil[,8:155] ~ as.matrix(tree.hel.soil[,c(171)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:267])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+#jac.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,231:268])
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree.hel.soil$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#### Core plots ####
+tree.hel.soil=rdadate3[rdadate3$EP=="Core",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:249])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree.hel.soil$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+
+#### CORE+EDGE ####
+tree.hel.soil=rdadate3[rdadate3$EP=="Core"|rdadate3$EP=="Edge",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection on soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(tree.hel.soil[,8:155]~tree.hel.soil$Ptot_long+tree.hel.soil$Po_long+tree.hel.soil$pH_long+tree.hel.soil$moist_long+tree.hel.soil$ps1_long+tree.hel.soil$ps2_long+tree.hel.soil$percc_long+tree.hel.soil$cton_long+tree.hel.soil$Ptot_nug+tree.hel.soil$Po_nug+tree.hel.soil$pH_nug+tree.hel.soil$moist_nug+tree.hel.soil$ps1_nug+tree.hel.soil$ps2_nug+tree.hel.soil$percc_nug+tree.hel.soil$pomc_nug+tree.hel.soil$cton_nug+tree.hel.soil$Ptot_short+tree.hel.soil$Po_short+tree.hel.soil$pH_short+tree.hel.soil$moist_short+tree.hel.soil$ps1_short+tree.hel.soil$percc_short+tree.hel.soil$pomc_short+tree.hel.soil$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.soil[,8:155] ~ as.matrix(tree.hel.soil[,c(171,165)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:261])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree.hel.soil$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+```
+
+```{r RDA date4}
+## Remove fruitflies from the analyses
+#rdadate4=commdata[commdata$Date=="10.6.15",which(colnames(commdata)!="Drosophilidae..Drosophila"&colnames(commdata)!="Drosophilidae..Microdrosophila"&colnames(commdata)!="Drosophilidae..Mycodrosophila")]
+rdadate4=date4[,c(1:80,84:233)]
+dim(rdadate4)
+
+#### All plots ####
+tree.hel.soil=rdadate4
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection on soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(tree.hel.soil[,8:155]~tree.hel.soil$Ptot_long+tree.hel.soil$Po_long+tree.hel.soil$pH_long+tree.hel.soil$moist_long+tree.hel.soil$ps1_long+tree.hel.soil$ps2_long+tree.hel.soil$percc_long+tree.hel.soil$cton_long+tree.hel.soil$Ptot_nug+tree.hel.soil$Po_nug+tree.hel.soil$pH_nug+tree.hel.soil$moist_nug+tree.hel.soil$ps1_nug+tree.hel.soil$ps2_nug+tree.hel.soil$percc_nug+tree.hel.soil$pomc_nug+tree.hel.soil$cton_nug+tree.hel.soil$Ptot_short+tree.hel.soil$Po_short+tree.hel.soil$pH_short+tree.hel.soil$moist_short+tree.hel.soil$ps1_short+tree.hel.soil$percc_short+tree.hel.soil$pomc_short+tree.hel.soil$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.soil[,8:155] ~ as.matrix(tree.hel.soil[,c(170,169,181)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+
+###INVERT BY TREE DATA
+dim(rdadate4)
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection on tree data
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ tree_vars)
+
+hel.rda.fulsoil.full=dbrda(tree.hel.soil[,8:155]~tree.hel.soil$ACERUB+tree.hel.soil$ACESAC+tree.hel.soil$ACESIL+tree.hel.soil$BETALL+tree.hel.soil$CARCAR+tree.hel.soil$CARCOR+tree.hel.soil$CAROVA+tree.hel.soil$CARTOM+tree.hel.soil$CORFLO+tree.hel.soil$CRAPUN+tree.hel.soil$FAGAME+tree.hel.soil$FRAAME+tree.hel.soil$FRANIG+tree.hel.soil$HAMVIR+tree.hel.soil$LIRTUP+tree.hel.soil$MAGACU+tree.hel.soil$MALCOR+tree.hel.soil$NYSSYL+tree.hel.soil$OSTVIR+tree.hel.soil$PLAOCC+tree.hel.soil$POPDEL+tree.hel.soil$POPGRA+tree.hel.soil$PRUSER+tree.hel.soil$QUEALB+tree.hel.soil$QUEBIC+tree.hel.soil$QUEPAL+tree.hel.soil$QUERUB+tree.hel.soil$SALNIG+tree.hel.soil$SASALB+tree.hel.soil$TILAME+tree.hel.soil$TOXVER+tree.hel.soil$ULMAME+tree.hel.soil$ULMRUB+tree.hel.soil$ULMSP+tree.hel.soil$VIBLEN)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:263])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree.hel.soil$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#### Core plots ####
+tree.hel.soil=rdadate4[rdadate4$EP=="Core",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+dim(tree.hel.soil)
+
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:249])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree.hel.soil$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+
+#### CORE+EDGE ####
+tree.hel.soil=rdadate4[rdadate4$EP=="Core"|rdadate4$EP=="Edge",]
+dim(tree.hel.soil)
+rownames(tree.hel.soil)=tree.hel.soil[,1]
+tree.hel.soil=na.exclude(tree.hel.soil)
+# Here is the global analysis. Can proceed  Use adj. R square as additional stopping criterion.
+colnames(tree.hel.soil)
+
+soil_vars <- as.matrix(tree.hel.soil[,165:189])
+tree_vars <- as.matrix(tree.hel.soil[,195:229])
+inv_vars <- as.matrix(tree.hel.soil[,8:155])
+
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(tree.hel.soil)
+all.geog.dist=vegdist(tree.hel.soil[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(tree.hel.soil,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,231:260])
+jac.rda.all.fulpcnm <- dbrda(tree.hel.soil[,8:155] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our PCNM variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil = dbrda(jaccard_dist ~ pcnm_vecs)
+
+jac.rda.fulsoil.full=dbrda(tree.hel.all.pcnm[,8:155]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27+tree.hel.all.pcnm$PCNM28+tree.hel.all.pcnm$PCNM29+tree.hel.all.pcnm$PCNM30)
+
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,8:155] ~ as.matrix(tree.hel.all.pcnm[,c(233,232)]), dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(tree.hel.soil[,8:155] ~ tree.hel.soil$Habitat, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+```
+
+## ---------------------------- GROUND-DWELLING INVERS -----------------------
+#### EUCLIDEAN DISTANCE ####
+```{r load pitfall data}
+pitfall=read.csv("C:/Users/crc31/dropbox/Jennings Invertebrates/Cosgrove pitfall inverts_comb.csv", header=T)
+dim(pitfall)
+soildata=read.csv("C:/Users/crc31/OneDrive/Documents/GitHub/JenningsTreeCommunity/soildataMay08fortreeplots.csv")
+treedata=read.csv("C:/Users/crc31/Dropbox/Jennings 2016/New Adult Basal Area.csv")
+#fiddle with the tree data
+treedata[is.na(treedata)] <- 0
+treedata=treedata[treedata$ecosys!="S",] #Remove the stream plots -- Will need to put these back in when I fix the commdata$ecosystem columns.
+tree.ringsum=treedata[1:83,]
+for(i in 1:83) {
+	tree.ringsum[i,10:42]=treedata[i,10:42]+treedata[i+83,10:42]+treedata[i+166,10:42]  }
+rownames(tree.ringsum)=tree.ringsum[,1]
+# Let's look at a rank abbundance plot for fun
+tree.colsums=apply(tree.ringsum[,10:42],2,sum)
+plot(rank(tree.colsums),tree.colsums, xlab="tree species")
+
+# Perform Hellinger transformation on tree species data so that RDA is based on Hellinger distance
+tree.rowsums=apply(tree.ringsum[,10:42],1,sum)
+tree.hel=tree.ringsum
+tree.hel[,10:42]=tree.hel[,10:42]/tree.rowsums
+tree.hel[,10:42]=sqrt(tree.hel[,10:42])
+
+#change NAs in the count columns to 0s.
+pitfall[is.na(pitfall)]<-0
+
+##the column "kick" is designed to remove rows that are mis-labeled or duplicate samples. e.g., like 3 Q1 from the same date. Let's remove those.
+pitfall=subset(pitfall, kick=="no")
+
+##lets add in the data for soil, which will also add in the habitat type information.
+names(pitfall)[names(pitfall)=='Site']<-'Plot'
+pitfall=merge(pitfall, soildata, by="Plot")
+pitfall=merge(pitfall,tree.hel, by="Plot")
+
+###Subset data
+date1=pitfall[pitfall$Sample.pd=="Date 1",]
+date2=pitfall[pitfall$Sample.pd=="Date 2",]
+date3=pitfall[pitfall$Sample.pd=="Date 3",]
+date4=pitfall[pitfall$Sample.pd=="Date 4",]
+```
+
+```{r RDA Date 1}
+#remove NAs.
+date1=na.omit(date1)
+#save a back-up for later, just in case.
+date1.2=date1
+
+#### ALL PLOTS ####
+##rda by soil
+hel.rda.fulsoil = rda(date1[,5:205], date1[,215:239])
+anova(hel.rda.fulsoil)#AYO
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date1[,5:205],date1[,c(248:282)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by PCNM
+colnames(date1)
+all.geog.dist=vegdist(date1[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date1,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date1,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:326])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+## Variance partitioning not needed because no significance.
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date1[,5:205]~date1$TerrType)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+
+####CORE PLOTS####
+date1=date1.2[date1.2$EP=="Core",]
+##rda by soil
+hel.rda.fulsoil = rda(date1[,5:205], date1[,215:239])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date1[,5:205],date1[,c(248:282)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###Pitter patter, let's get atter. Let's do that sweet sweet forward selection
+##Forward selection
+hel.rda.fulsoil.none = rda(date1[,5:205]~1)
+hel.rda.fulsoil = rda(date1[,5:205], date1[,248:282])
+
+hel.rda.fulsoil.full=rda(date1[,5:205]~date1$ACERUB+date1$ACESAC+date1$ACESIL+date1$BETALL+date1$CARCAR+date1$CARCOR+date1$CARTOM+date1$CORFLO+date1$CRAPUN+date1$FAGAME+date1$FRAAME+date1$FRANIG+date1$HAMVIR+date1$LIRTUP+date1$MAGACU+date1$MALCOR+date1$NYSSYL+date1$OSTVIR+date1$PLAOCC+date1$POPDEL+date1$POPGRA+date1$PRUSER+date1$QUEALB+date1$QUEBIC+date1$QUEPAL+date1$QUERUB+date1$SALNIG+date1$SASALB+date1$TILAME+date1$TOXVER+date1$ULMAME+date1$ULMRUB+date1$ULMSP+date1$VIBLEN)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(date1[,5:205], date1[,c(279,273,248)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by PCNM
+colnames(date1)
+all.geog.dist=vegdist(date1[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date1,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date1,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:307])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###Pitter patter, let's get atter. Let's do that sweet sweet forward selection
+##Forward selection
+hel.rda.fulsoil.none = rda(tree.hel.all.pcnm[,5:205]~1)
+hel.rda.fulsoil = rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:307])
+
+hel.rda.fulsoil.full=rda(tree.hel.all.pcnm[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(289,284)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+# Now that we have these parsimonious models, NOW WE CAN PERFORM VARIANCE PARTITIONING!  Hurray!
+varpart(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(279,273,248)], tree.hel.all.pcnm[,c(289,284)])
+# The variance explained by soil variables and spatial structure clearly overlap. 
+# It also appears that there is more independent spatial structure in the trees than independent structuring by soil.
+# Are the soil variables significant after accounting for spatial structure, and vice versa?
+# Let's see.
+hel.rda.all.partpcnm=rda(tree.hel.all.pcnm[,10:43], tree.hel.all.pcnm[,c(279,273,248)], tree.hel.all.pcnm[,c(289,284,306:307,299)])
+anova(hel.rda.all.partpcnm)
+# Yes.
+hel.rda.all.partsoil=rda(tree.hel.all.pcnm[,10:43], tree.hel.all.pcnm[,c(289,284)], tree.hel.all.pcnm[,c(279,273,248)])
+anova(hel.rda.all.partsoil)
+# Also yes.  But only by p-value; that is really not much variance explained anymore.
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date1[,5:205]~date1$TerrType)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+####CORE+EDGE####
+date1=date1.2[date1.2$EP!="Trans",]
+##rda by soil
+hel.rda.fulsoil = rda(date1[,5:205], date1[,215:239])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Forward selection
+hel.rda.fulsoil.none = rda(date1[,8:155]~1)
+hel.rda.fulsoil = rda(date1[,8:155], date1[,165:189])
+
+hel.rda.fulsoil.full=rda(date1[,8:155]~date1$Ptot_long+date1$Po_long+date1$pH_long+date1$moist_long+date1$ps1_long+date1$ps2_long+date1$percc_long+date1$cton_long+date1$Ptot_nug+date1$Po_nug+date1$pH_nug+date1$moist_nug+date1$ps1_nug+date1$ps2_nug+date1$percc_nug+date1$pomc_nug+date1$cton_nug+date1$Ptot_short+date1$Po_short+date1$pH_short+date1$moist_short+date1$ps1_short+date1$percc_short+date1$pomc_short+date1$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(date1[,8:155], date1[,c(218)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date1[,5:205],date1[,c(249:282)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by PCNM
+colnames(date1)
+all.geog.dist=vegdist(date1[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date1,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date1,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:320])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+## Variance partitioning - Not needed because there's no pcnm effect
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date1[,5:205]~date1$TerrType)
+anova(hel.rda.fulsoil)
+```
+
+```{r RDA Date 2}
+#remove NAs.
+date2=na.omit(date2)
+#save a back-up for later, just in case.
+date2.2=date2
+
+#### ALL PLOTS ####
+##rda by soil
+hel.rda.fulsoil = rda(date2[,5:205], date2[,215:239])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date2[,5:205],date2[,c(248:282)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by PCNM
+colnames(date2)
+all.geog.dist=vegdist(date2[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date2,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date2,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,284:323], tree.hel.all.pcnm[,299:317])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###Pitter patter, let's get atter. Let's do that sweet sweet forward selection
+##Forward selection
+hel.rda.fulsoil.none = rda(tree.hel.all.pcnm[,5:205]~1)
+hel.rda.fulsoil = rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:323])
+
+hel.rda.fulsoil.full=rda(tree.hel.all.pcnm[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27+tree.hel.all.pcnm$PCNM28+tree.hel.all.pcnm$PCNM29+tree.hel.all.pcnm$PCNM30+tree.hel.all.pcnm$PCNM31+tree.hel.all.pcnm$PCNM32+tree.hel.all.pcnm$PCNM33+tree.hel.all.pcnm$PCNM34+tree.hel.all.pcnm$PCNM35+tree.hel.all.pcnm$PCNM36+tree.hel.all.pcnm$PCNM37+tree.hel.all.pcnm$PCNM38+tree.hel.all.pcnm$PCNM39+tree.hel.all.pcnm$PCNM40)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(320)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date2[,5:205]~date2$TerrType)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+####CORE PLOTS####
+date2=date2.2[date2.2$EP=="Core",]
+##rda by soil
+hel.rda.fulsoil = rda(date2[,5:205], date2[,215:239])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###Pitter patter, let's get atter. Let's do that sweet sweet forward selection
+##Forward selection
+hel.rda.fulsoil.none = rda(date2[,5:205]~1)
+hel.rda.fulsoil = rda(date2[,5:205], date2[,215:239])
+
+hel.rda.fulsoil.full=rda(date2[,5:205]~date2$Ptot_long+date2$Po_long+date2$pH_long+date2$moist_long+date2$ps1_long+date2$ps2_long+date2$percc_long+date2$cton_long+date2$Ptot_nug+date2$Po_nug+date2$pH_nug+date2$moist_nug+date2$ps1_nug+date2$ps2_nug+date2$percc_nug+date2$pomc_nug+date2$cton_nug+date2$Ptot_short+date2$Po_short+date2$pH_short+date2$moist_short+date2$ps1_short+date2$percc_short+date2$pomc_short+date2$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(date2[,5:205], date2[,c(222,239,238)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date2[,5:205],date2[,248:282])
+anova(hel.rda.fulsoil)
+
+##Pitfall inverts by PCNM
+colnames(date2)
+all.geog.dist=vegdist(date2[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date2,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date2,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:307])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date2[,5:205]~date2$TerrType)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+
+####CORE+EDGE####
+date2=date2.2[date2.2$EP!="Trans",]
+##rda by soil
+hel.rda.fulsoil = rda(date2[,5:205], date2[,215:239])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date2[,5:205],date2[,c(248:282)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by PCNM
+colnames(date2)
+all.geog.dist=vegdist(date2[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date2,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date2,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:319])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+## Variance partitioning - Not needed becausse no soil/pcnm effects.
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date2[,5:205]~date2$TerrType)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+```
+
+```{r RDA Date 3}
+#remove NAs.
+date3=na.omit(date3)
+#save a back-up for later, just in case.
+date3.2=date3
+##rda by soil
+hel.rda.fulsoil = rda(date3[,5:205], date3[,215:239])
+anova(hel.rda.fulsoil)#AYO
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date3[,5:205],date3[,c(248:282)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by PCNM
+all.geog.dist=vegdist(date3[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date3,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date3,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:327])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date3[,5:205]~date3$TerrType)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+
+####CORE PLOTS####
+date3=date3.2[date3.2$EP=="Core",]
+##rda by soil
+hel.rda.fulsoil = rda(date3[,5:205], date3[,215:239])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date3[,5:205],date3[,c(248:282)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###Pitter patter, let's get atter. Let's do that sweet sweet forward selection
+##Forward selection
+hel.rda.fulsoil.none = rda(date3[,5:205]~1)
+hel.rda.fulsoil = rda(date3[,5:205], date3[,248:282])
+
+hel.rda.fulsoil.full=rda(date3[,5:205]~date3$ACERUB+date3$ACESAC+date3$ACESIL+date3$BETALL+date3$CARCAR+date3$CARCOR+date3$CARTOM+date3$CORFLO+date3$CRAPUN+date3$FAGAME+date3$FRAAME+date3$FRANIG+date3$HAMVIR+date3$LIRTUP+date3$MAGACU+date3$MALCOR+date3$NYSSYL+date3$OSTVIR+date3$PLAOCC+date3$POPDEL+date3$POPGRA+date3$PRUSER+date3$QUEALB+date3$QUEBIC+date3$QUEPAL+date3$QUERUB+date3$SALNIG+date3$SASALB+date3$TILAME+date3$TOXVER+date3$ULMAME+date3$ULMRUB+date3$ULMSP+date3$VIBLEN)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(date3[,5:205], date3[,c(262)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by PCNM
+colnames(date3)
+all.geog.dist=vegdist(date3[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date3,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date3,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:308])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+## Variance partitioning not needed because there's no pcnm effect.
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date3[,5:205]~date3$TerrType)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+####CORE+EDGE####
+date3=date3.2[date3.2$EP!="Trans",]
+##rda by soil
+hel.rda.fulsoil = rda(date3[,5:205], date3[,215:239])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date3[,5:205],date3[,c(248:282)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by PCNM
+colnames(date3)
+all.geog.dist=vegdist(date3[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date3,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date3,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:321])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+## Variance partitioning not needed because no pcnm effect.
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date3[,5:205]~date3$TerrType)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+```
+
+```{r RDA Date 4}
+#remove NAs.
+date4=na.omit(date4)
+#save a back-up for later, just in case.
+date4.2=date4
+##rda by soil
+hel.rda.fulsoil = rda(date4[,5:205], date4[,215:239])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date4[,5:205],date4[,c(248:282)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by PCNM
+colnames(date4)
+all.geog.dist=vegdist(date4[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date4,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date4,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:326])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+## No variance partitioning because no soil/pcnm effect
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date4[,5:205]~date4$TerrType)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+####CORE PLOTS####
+date4=date4.2[date4.2$EP=="Core",]
+##rda by soil
+hel.rda.fulsoil = rda(date4[,5:205], date4[,215:239])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date4[,5:205],date4[,c(248:282)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by PCNM
+colnames(date4)
+all.geog.dist=vegdist(date4[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date4,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date4,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:308])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+## No variance partitioning because no soil/pcnm effects
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date4[,5:205]~date4$TerrType)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+####CORE+EDGE####
+date4=date4.2[date4.2$EP!="Trans",]
+##rda by soil
+hel.rda.fulsoil = rda(date4[,5:205], date4[,215:239])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by trees
+hel.rda.fulsoil = rda(date4[,5:205],date4[,c(248:282)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+##Pitfall inverts by PCNM
+colnames(date4)
+all.geog.dist=vegdist(date4[,246:247],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date4,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date4,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:321])
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+## No variance partitioning because no soil/pcnm effects.
+
+##INVERTS BY ECOSYSTEM
+hel.rda.fulsoil = rda(date4[,5:205]~date4$TerrType)
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+```
+
+
+#### JACCARD DISTANCE ####
+```{r RDA Date 1}
+#remove NAs.
+date1=na.omit(date1)
+#save a back-up for later, just in case.
+date1.2=date1
+
+#### ALL PLOTS ####
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(date1[,215:239])
+tree_vars <- as.matrix(date1[,248:282])
+inv_vars <- as.matrix(date1[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(date1[5:205]~date1$Ptot_long+date1$Po_long+date1$pH_long+date1$moist_long+date1$ps1_long+date1$ps2_long+date1$percc_long+date1$cton_long+date1$Ptot_nug+date1$Po_nug+date1$pH_nug+date1$moist_nug+date1$ps1_nug+date1$ps2_nug+date1$percc_nug+date1$pomc_nug+date1$cton_nug+date1$Ptot_short+date1$Po_short+date1$pH_short+date1$moist_short+date1$ps1_short+date1$percc_short+date1$pomc_short+date1$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date1[,5:205] ~ as.matrix(date1[,c(218,234,226,229,220,216)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date1[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(date1)
+all.geog.dist=vegdist(date1[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date1,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date1,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:293])
+jac.rda.all.fulpcnm <- dbrda(date1[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+jac.rda.fulsoil.full=dbrda(date1[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27+tree.hel.all.pcnm$PCNM28+tree.hel.all.pcnm$PCNM29+tree.hel.all.pcnm$PCNM30+tree.hel.all.pcnm$PCNM31+tree.hel.all.pcnm$PCNM32+tree.hel.all.pcnm$PCNM33+tree.hel.all.pcnm$PCNM34+tree.hel.all.pcnm$PCNM35+tree.hel.all.pcnm$PCNM36+tree.hel.all.pcnm$PCNM37+tree.hel.all.pcnm$PCNM38)
+
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,5:205] ~ as.matrix(tree.hel.all.pcnm[,c(266,234)]), dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date1[,5:205] ~ date1$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+
+####CORE PLOTS####
+date1=date1.2[date1.2$EP=="Core",]
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(date1[,215:239])
+tree_vars <- as.matrix(date1[,248:282])
+inv_vars <- as.matrix(date1[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(date1[5:205]~date1$Ptot_long+date1$Po_long+date1$pH_long+date1$moist_long+date1$ps1_long+date1$ps2_long+date1$percc_long+date1$cton_long+date1$Ptot_nug+date1$Po_nug+date1$pH_nug+date1$moist_nug+date1$ps1_nug+date1$ps2_nug+date1$percc_nug+date1$pomc_nug+date1$cton_nug+date1$Ptot_short+date1$Po_short+date1$pH_short+date1$moist_short+date1$ps1_short+date1$percc_short+date1$pomc_short+date1$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date1[,5:205] ~ as.matrix(date1[,c(218,239,216,220)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date1[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(date1)
+all.geog.dist=vegdist(date1[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date1,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date1,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:288])
+jac.rda.all.fulpcnm <- dbrda(date1[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil = dbrda(jaccard_dist ~ pcnm_vecs)
+
+jac.rda.fulsoil.full=dbrda(date1[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5)
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,5:205] ~ 1, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date1[,5:205] ~ date1$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+## Variance partitioning
+varpart(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(218,239,216,220)],tree.hel.all.pcnm[,c(284:288)])
+## Check to see if it's significant when PCNM and soil come first.
+hel.rda.all.partpcnm = rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(218,239,216,220)], tree.hel.all.pcnm[,c(284:288)])
+anova(hel.rda.all.partpcnm)
+# Yes.
+hel.rda.all.partsoil = rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(284:288)], tree.hel.all.pcnm[,c(218,239,216,220)])
+anova(hel.rda.all.partsoil)
+
+
+####CORE+EDGE####
+date1=date1.2[date1.2$EP!="Trans",]
+soil_vars <- as.matrix(date1[,215:239])
+tree_vars <- as.matrix(date1[,248:282])
+inv_vars <- as.matrix(date1[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(date1[5:205]~date1$Ptot_long+date1$Po_long+date1$pH_long+date1$moist_long+date1$ps1_long+date1$ps2_long+date1$percc_long+date1$cton_long+date1$Ptot_nug+date1$Po_nug+date1$pH_nug+date1$moist_nug+date1$ps1_nug+date1$ps2_nug+date1$percc_nug+date1$pomc_nug+date1$cton_nug+date1$Ptot_short+date1$Po_short+date1$pH_short+date1$moist_short+date1$ps1_short+date1$percc_short+date1$pomc_short+date1$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date1[,5:205] ~ as.matrix(date1[,c(218,234,226,229,220,216)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date1[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(date1)
+all.geog.dist=vegdist(date1[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date1,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date1,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:293])
+jac.rda.all.fulpcnm <- dbrda(date1[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date1[,5:205] ~ date1$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+```
+
+```{r RDA Date 2}
+#remove NAs.
+date2=na.omit(date2)
+#save a back-up for later, just in case.
+date2.2=date2
+
+#### ALL PLOTS ####
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(date2[,215:239])
+tree_vars <- as.matrix(date2[,248:282])
+inv_vars <- as.matrix(date2[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(date2[5:205]~date2$Ptot_long+date2$Po_long+date2$pH_long+date2$moist_long+date2$ps1_long+date2$ps2_long+date2$percc_long+date2$cton_long+date2$Ptot_nug+date2$Po_nug+date2$pH_nug+date2$moist_nug+date2$ps1_nug+date2$ps2_nug+date2$percc_nug+date2$pomc_nug+date2$cton_nug+date2$Ptot_short+date2$Po_short+date2$pH_short+date2$moist_short+date2$ps1_short+date2$percc_short+date2$pomc_short+date2$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date2[,5:205] ~ as.matrix(date2[,c(219,239.218,228.227,235)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date2[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+##Forward selection
+hel.rda.fulsoil.none = dbrda(date2[,5:205]~1)
+hel.rda.fulsoil = dbrda(date2[,5:205] ~ tree_vars, dist = "jaccard")
+
+hel.rda.fulsoil.full=dbrda(date2[,5:205]~date2$ACERUB+date2$ACESAC+date2$ACESIL+date2$BETALL+date2$CARCAR+date2$CARCOR+date2$CARTOM+date2$CORFLO+date2$CRAPUN+date2$FAGAME+date2$FRAAME+date2$FRANIG+date2$HAMVIR+date2$LIRTUP+date2$MAGACU+date2$MALCOR+date2$NYSSYL+date2$OSTVIR+date2$PLAOCC+date2$POPDEL+date2$POPGRA+date2$PRUSER+date2$QUEALB+date2$QUEBIC+date2$QUEPAL+date2$QUERUB+date2$SALNIG+date2$SASALB+date2$TILAME+date2$TOXVER+date2$ULMAME+date2$ULMRUB+date2$ULMSP+date2$VIBLEN)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(date1[,5:205], date1[,c(279,273,248)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(date2)
+all.geog.dist=vegdist(date2[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date2,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date2,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:286])
+jac.rda.all.fulpcnm <- dbrda(date2[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date2[,5:205] ~ date2$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+
+####CORE PLOTS####
+date2=date2.2[date2.2$EP=="Core",]
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(date2[,215:239])
+tree_vars <- as.matrix(date2[,248:282])
+inv_vars <- as.matrix(date2[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(date2[5:205]~date2$Ptot_long+date2$Po_long+date2$pH_long+date2$moist_long+date2$ps1_long+date2$ps2_long+date2$percc_long+date2$cton_long+date2$Ptot_nug+date2$Po_nug+date2$pH_nug+date2$moist_nug+date2$ps1_nug+date2$ps2_nug+date2$percc_nug+date2$pomc_nug+date2$cton_nug+date2$Ptot_short+date2$Po_short+date2$pH_short+date2$moist_short+date2$ps1_short+date2$percc_short+date2$pomc_short+date2$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date2[,5:205] ~ as.matrix(date2[,c(218,224,217,237,225)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date2[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(date2)
+all.geog.dist=vegdist(date2[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date2,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date2,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:286])
+jac.rda.all.fulpcnm <- dbrda(date2[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date2[,5:205] ~ date2$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+####CORE+EDGE####
+date2=date2.2[date2.2$EP!="Trans",]
+soil_vars <- as.matrix(date2[,215:239])
+tree_vars <- as.matrix(date2[,248:282])
+inv_vars <- as.matrix(date2[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(date2[5:205]~date2$Ptot_long+date2$Po_long+date2$pH_long+date2$moist_long+date2$ps1_long+date2$ps2_long+date2$percc_long+date2$cton_long+date2$Ptot_nug+date2$Po_nug+date2$pH_nug+date2$moist_nug+date2$ps1_nug+date2$ps2_nug+date2$percc_nug+date2$pomc_nug+date2$cton_nug+date2$Ptot_short+date2$Po_short+date2$pH_short+date2$moist_short+date2$ps1_short+date2$percc_short+date2$pomc_short+date2$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date2[,5:205] ~ as.matrix(date2[,c(219,239,218,228,227,235,224)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date2[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+##Forward selection
+hel.rda.fulsoil.none = dbrda(date2[,5:205]~1)
+hel.rda.fulsoil = dbrda(date2[,5:205] ~ tree_vars, dist = "jaccard")
+
+hel.rda.fulsoil.full=dbrda(date2[,5:205]~date2$ACERUB+date2$ACESAC+date2$ACESIL+date2$BETALL+date2$CARCAR+date2$CARCOR+date2$CARTOM+date2$CORFLO+date2$CRAPUN+date2$FAGAME+date2$FRAAME+date2$FRANIG+date2$HAMVIR+date2$LIRTUP+date2$MAGACU+date2$MALCOR+date2$NYSSYL+date2$OSTVIR+date2$PLAOCC+date2$POPDEL+date2$POPGRA+date2$PRUSER+date2$QUEALB+date2$QUEBIC+date2$QUEPAL+date2$QUERUB+date2$SALNIG+date2$SASALB+date2$TILAME+date2$TOXVER+date2$ULMAME+date2$ULMRUB+date2$ULMSP+date2$VIBLEN)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = rda(date1[,5:205], date1[,c(279,273,248)])
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+colnames(date2)
+all.geog.dist=vegdist(date2[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date2,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date2,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:286])
+jac.rda.all.fulpcnm <- dbrda(date2[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date2[,5:205] ~ date2$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+```
+
+```{r RDA Date 3}
+#remove NAs.
+date3=na.omit(date3)
+#save a back-up for later, just in case.
+date3.2=date3
+
+#### ALL PLOTS ####
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(date3[,215:239])
+tree_vars <- as.matrix(date3[,248:282])
+inv_vars <- as.matrix(date3[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(date3[5:205]~date3$Ptot_long+date3$Po_long+date3$pH_long+date3$moist_long+date3$ps1_long+date3$ps2_long+date3$percc_long+date3$cton_long+date3$Ptot_nug+date3$Po_nug+date3$pH_nug+date3$moist_nug+date3$ps1_nug+date3$ps2_nug+date3$percc_nug+date3$pomc_nug+date3$cton_nug+date3$Ptot_short+date3$Po_short+date3$pH_short+date3$moist_short+date3$ps1_short+date3$percc_short+date3$pomc_short+date3$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date3[,5:205] ~ as.matrix(date3[,c(215,221,224)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date3[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+all.geog.dist=vegdist(date3[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date3,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date3,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:286])
+jac.rda.all.fulpcnm <- dbrda(date3[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil.full = dbrda(jaccard_dist ~ pcnm_vecs)
+
+jac.rda.fulsoil.full=dbrda(date1[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3)
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date3[,5:205] ~ date3$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+## Variance partitioning
+varpart(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(215,221,224)], pcnm_vecs)
+## Check to see if it's significant when PCNM and soil come first.
+jac.rda.all.partpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(215,221,224)], pcnm_vecs) 
+anova(jac.rda.all.partpcnm)
+# Yes.
+jac.rda.all.partsoil=rda(tree.hel.all.pcnm[,8:155], pcnm_vecs, tree.hel.all.pcnm[,c(215,221,224)])
+anova(jac.rda.all.partsoil)
+
+
+####CORE PLOTS####
+date3=date3.2[date3.2$EP=="Core",]
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(date3[,215:239])
+tree_vars <- as.matrix(date3[,248:282])
+inv_vars <- as.matrix(date3[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date3[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+all.geog.dist=vegdist(date3[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date3,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date3,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:286])
+jac.rda.all.fulpcnm <- dbrda(date3[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil.full = dbrda(jaccard_dist ~ pcnm_vecs)
+
+#jac.rda.fulsoil.full=dbrda(date1[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3)
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,5:205] ~ 1, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date3[,5:205] ~ date3$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+####CORE+EDGE####
+date3=date3.2[date3.2$EP!="Trans",]
+soil_vars <- as.matrix(date3[,215:239])
+tree_vars <- as.matrix(date3[,248:282])
+inv_vars <- as.matrix(date3[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(date3[5:205]~date3$Ptot_long+date3$Po_long+date3$pH_long+date3$moist_long+date3$ps1_long+date3$ps2_long+date3$percc_long+date3$cton_long+date3$Ptot_nug+date3$Po_nug+date3$pH_nug+date3$moist_nug+date3$ps1_nug+date3$ps2_nug+date3$percc_nug+date3$pomc_nug+date3$cton_nug+date3$Ptot_short+date3$Po_short+date3$pH_short+date3$moist_short+date3$ps1_short+date3$percc_short+date3$pomc_short+date3$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date3[,5:205] ~ as.matrix(date3[,c(215,221,224)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date3[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+all.geog.dist=vegdist(date3[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date3,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date3,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:286])
+jac.rda.all.fulpcnm <- dbrda(date3[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil.full = dbrda(jaccard_dist ~ pcnm_vecs)
+
+#jac.rda.fulsoil.full=dbrda(date1[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3)
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,5:205] ~ 1, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date3[,5:205] ~ date3$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+```
+
+```{r RDA Date 4}
+#remove NAs.
+date4=na.omit(date4)
+#save a back-up for later, just in case.
+date4.2=date4
+
+#### ALL PLOTS ####
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(date4[,215:239])
+tree_vars <- as.matrix(date4[,248:282])
+inv_vars <- as.matrix(date4[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(date4[5:205]~date4$Ptot_long+date4$Po_long+date4$pH_long+date4$moist_long+date4$ps1_long+date4$ps2_long+date4$percc_long+date4$cton_long+date4$Ptot_nug+date4$Po_nug+date4$pH_nug+date4$moist_nug+date4$ps1_nug+date4$ps2_nug+date4$percc_nug+date4$pomc_nug+date4$cton_nug+date4$Ptot_short+date4$Po_short+date4$pH_short+date4$moist_short+date4$ps1_short+date4$percc_short+date4$pomc_short+date4$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date4[,5:205] ~ as.matrix(date4[,c(218,221,231,215,217)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date4[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+v
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+all.geog.dist=vegdist(date4[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date4,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date4,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:289])
+jac.rda.all.fulpcnm <- dbrda(date4[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil.full = dbrda(jaccard_dist ~ pcnm_vecs)
+
+jac.rda.fulsoil.full=dbrda(date4[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6)
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date4[,5:205] ~ as.matrix(tree.hel.all.pcnm[,c(284,289)]), dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date4[,5:205] ~ date4$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+## Variance partitioning
+varpart(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(218,221,231,215,217)], tree.hel.all.pcnm[,c(284,289)])
+## Check to see if it's significant when PCNM and soil come first.
+jac.rda.all.partpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(215,221,224)], pcnm_vecs) 
+anova(jac.rda.all.partpcnm)
+# Yes.
+jac.rda.all.partsoil=rda(tree.hel.all.pcnm[,8:155], pcnm_vecs, tree.hel.all.pcnm[,c(215,221,224)])
+anova(jac.rda.all.partsoil)
+
+
+####CORE PLOTS####
+date4=date4.2[date4.2$EP=="Core",]
+## call out the variables as matrices for the jaccard distance rda:
+soil_vars <- as.matrix(date4[,215:239])
+tree_vars <- as.matrix(date4[,248:282])
+inv_vars <- as.matrix(date4[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(date4[5:205]~date4$Ptot_long+date4$Po_long+date4$pH_long+date4$moist_long+date4$ps1_long+date4$ps2_long+date4$percc_long+date4$cton_long+date4$Ptot_nug+date4$Po_nug+date4$pH_nug+date4$moist_nug+date4$ps1_nug+date4$ps2_nug+date4$percc_nug+date4$pomc_nug+date4$cton_nug+date4$Ptot_short+date4$Po_short+date4$pH_short+date4$moist_short+date4$ps1_short+date4$percc_short+date4$pomc_short+date4$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date4[,5:205] ~ as.matrix(date4[,c(218,216,225,215,223)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date4[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+all.geog.dist=vegdist(date4[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date4,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date4,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:288])
+jac.rda.all.fulpcnm <- dbrda(date4[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil.full = dbrda(jaccard_dist ~ pcnm_vecs)
+
+jac.rda.fulsoil.full=dbrda(date1[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5)
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date4[,5:205] ~ date4$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+## Variance partitioning
+varpart(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(218,216,225,215,223)], pcnm_vecs)
+## Check to see if it's significant when PCNM and soil come first.
+jac.rda.all.partpcnm=rda(tree.hel.all.pcnm[,8:155], tree.hel.all.pcnm[,c(218,216,225,215,223)], pcnm_vecs) 
+anova(jac.rda.all.partpcnm)
+# Yes.
+jac.rda.all.partsoil=rda(tree.hel.all.pcnm[,8:155], pcnm_vecs, tree.hel.all.pcnm[,c(218,216,225,215,223)])
+anova(jac.rda.all.partsoil)
+
+
+####CORE+EDGE####
+date4=date4.2[date4.2$EP!="Trans",]
+soil_vars <- as.matrix(date4[,215:239])
+tree_vars <- as.matrix(date4[,248:282])
+inv_vars <- as.matrix(date4[,5:205])
+
+jac.rda.fulsoil <- dbrda(inv_vars ~ soil_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+hel.rda.fulsoil.none = dbrda(jaccard_dist~1)
+hel.rda.fulsoil = dbrda(jaccard_dist ~ soil_vars)
+
+hel.rda.fulsoil.full=dbrda(date4[5:205]~date4$Ptot_long+date4$Po_long+date4$pH_long+date4$moist_long+date4$ps1_long+date4$ps2_long+date4$percc_long+date4$cton_long+date4$Ptot_nug+date4$Po_nug+date4$pH_nug+date4$moist_nug+date4$ps1_nug+date4$ps2_nug+date4$percc_nug+date4$pomc_nug+date4$cton_nug+date4$Ptot_short+date4$Po_short+date4$pH_short+date4$moist_short+date4$ps1_short+date4$percc_short+date4$pomc_short+date4$cton_short)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(date4[,5:205] ~ as.matrix(date4[,c(218,221,231,215,217,230)]), dist = "jaccard")
+anova(hel.rda.all.fulpcnm)
+RsquareAdj(hel.rda.all.fulpcnm)
+global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+
+###INVERT BY TREE DATA
+jac.rda.fulsoil <- dbrda(date4[,5:205] ~ tree_vars, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+
+##Forward selection
+hel.rda.fulsoil.none = dbrda(date4[,5:205]~1)
+hel.rda.fulsoil.full = dbrda(date4[,5:205] ~ tree_vars, dist = "jaccard")
+
+hel.rda.fulsoil.full=dbrda(date4[,5:205]~date4$ACERUB+date4$ACESAC+date4$ACESIL+date4$BETALL+date4$CARCAR+date4$CARCOR+date4$CARTOM+date4$CORFLO+date4$CRAPUN+date4$FAGAME+date4$FRAAME+date4$FRANIG+date4$HAMVIR+date4$LIRTUP+date4$MAGACU+date4$MALCOR+date4$NYSSYL+date4$OSTVIR+date4$PLAOCC+date4$POPDEL+date4$POPGRA+date4$PRUSER+date4$QUEALB+date4$QUEBIC+date4$QUEPAL+date4$QUERUB+date4$SALNIG+date4$SASALB+date4$TILAME+date4$TOXVER+date4$ULMAME+date4$ULMRUB+date4$ULMSP+date4$VIBLEN)
+
+tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.fulsoil = dbrda(date4[,5:205] ~ tree_vars, dist = "jaccard")
+anova(hel.rda.fulsoil)
+RsquareAdj(hel.rda.fulsoil)
+global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+
+###INVERTS BY PCMN
+#to determine spatial autocorrelation
+# First we perform PCNM to get the vectors
+all.geog.dist=vegdist(date4[,193:194],method="euclid")
+all.pcnm1=pcnm(all.geog.dist)
+all.pcnmvecs=all.pcnm1$vectors
+# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
+#tree.hel.all.pcnm=cbind(date4,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
+tree.hel.all.pcnm=cbind(date4,all.pcnmvecs)
+names(tree.hel.all.pcnm)
+# Now run step 1, global analysis
+pcnm_vecs <- as.matrix(tree.hel.all.pcnm[,284:289])
+jac.rda.all.fulpcnm <- dbrda(date4[,5:205] ~ pcnm_vecs, dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+# now run step 2, the selection part
+
+#forward selection for our soil variables
+jaccard_dist <- vegdist(inv_vars, method = "jaccard", binary = TRUE)
+jac.rda.fulsoil.none = dbrda(jaccard_dist~1)
+jac.rda.fulsoil.full = dbrda(jaccard_dist ~ pcnm_vecs)
+
+jac.rda.fulsoil.full=dbrda(date4[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6)
+tree.sel=ordiR2step(jac.rda.fulsoil.none,scope=formula(jac.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
+tree.sel
+
+##Just the variables forward selected
+hel.rda.all.fulpcnm=dbrda(tree.hel.all.pcnm[,5:205] ~ as.matrix(tree.hel.all.pcnm[,c(284,289)]), dist = "jaccard")
+anova(jac.rda.all.fulpcnm)
+RsquareAdj(jac.rda.all.fulpcnm)
+global.thresh=RsquareAdj(jac.rda.all.fulpcnm)$adj.r.squared
+
+##INVERTS BY ECOSYSTEM
+jac.rda.fulsoil <- dbrda(date4[,5:205] ~ date4$TerrType, dist = "jaccard")
+anova(jac.rda.fulsoil)
+RsquareAdj(jac.rda.fulsoil)
+global.thresh=RsquareAdj(jac.rda.fulsoil)$adj.r.squared
+```
