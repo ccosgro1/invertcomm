@@ -15,7 +15,7 @@ knitr::opts_chunk$set(echo = TRUE)
 pitfall=read.csv("C:/Users/crc31/dropbox/Jennings Invertebrates/Cosgrove pitfall inverts_comb.csv", header=T)
 dim(pitfall)
 ordersums=read.csv("C:/Users/crc31/dropbox/Jennings Invertebrates/Cosgrove pitfall inverts_ordsums.csv", header=T)
-soildata=read.csv("C:/Users/crc31/OneDrive/Documents/School/Grad School/SpatialStats/soil data May 08 for tree plots.csv")
+soildat=read.csv("C:/Users/crc31/OneDrive/Documents/GitHub/JenningsTreeCommunity/soildataMay08fortreeplots.csv")
 treedata=read.csv("C:/Users/crc31/Dropbox/Jennings 2016/New Adult Basal Area.csv")
 #fiddle with the tree data
 treedata[is.na(treedata)] <- 0
@@ -42,7 +42,7 @@ ordersums[is.na(ordersums)]<-0
 pitfall=subset(pitfall, kick=="no")
 
 ##lets add in the data for soil, which will also add in the habitat type information.
-names(pitfall)[names(pitfall)=='ï..Site']<-'Plot'
+names(pitfall)[names(pitfall)=='Site']<-'Plot'
 pitfall=merge(pitfall, soildata, by="Plot")
 pitfall=merge(pitfall,tree.hel, by="Plot")
 
@@ -86,545 +86,350 @@ bug.colsums=apply(orderrab.upl[,5:29],2,sum)
 plot(rank(bug.colsums),bug.colsums, xlab="Invert species")
 ```
 
-Decoupling Stats - Community-wide
-```{r RDA Date 1}
-#remove NAs.
-date1=na.omit(date1)
-#save a back-up for later, just in case.
-date1.2=date1
-##rda by soil
-hel.rda.fulsoil = rda(date1[,5:205], date1[,215:239])
-anova(hel.rda.fulsoil)#AYO
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+```{r Diversity}
+#Gamma diversity between ecosystems
+rownames(date1)=date1[,1]
+dim(date1)
+Hdate1=diversity(date1[1:89,5:205])
+raredate1=rarefy(date1[,5:205], 2)-1
+specno=specnumber(date1[5:205], MARGIN=1)
 
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date1[,5:205],date1[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+botrich=lme(specno~as.factor(TerrType)*Date+Plot,random=~1, data=pitfall)
+summary(botrich)
+TukeyHSD(botrich)
+shapiro.test(specscno)
 
-##Pitfall inverts by PCNM
+#Alpha
+alpha1=fisher.alpha(date1[,5:205])
+alpha2=fisher.alpha(date2[,5:205])
+alpha3=fisher.alpha(date3[,5:205])
+alpha4=fisher.alpha(date4[,5:205])
+boxplot(alpha1)
+plot(alpha2)
+plot(alpha3)
+plot(alpha4)
+
+
+#Gamma
+gammadiv=with(date1, tapply(specnumber(date1[,5:205]),TerrType.x))
+plot(gammadiv)
+gamma2=with(date2, tapply(specnumber(date2[,5:205]),TerrType.x))
+gamma3=with(date3, tapply(specnumber(date3[,5:205]),TerrType.x))
+gamma4=with(date4, tapply(specnumber(date4[,5:205]),TerrType.x))
+plot(gammadiv,gamma2,gamma3,gamma4)
+#Beta
+alpha1 <- with(date1, tapply(specnumber(date1[,5:205]), TerrType.x, mean))
+alpha2 <- with(date2, tapply(specnumber(date2[,5:205]), TerrType.x, mean))
+alpha3 <- with(date3, tapply(specnumber(date3[,5:205]), TerrType.x, mean))
+alpha4 <- with(date4, tapply(specnumber(date4[,5:205]), TerrType.x, mean))
+beta1=gammadiv/alpha1-1
+beta2=gamma2/alpha2-1
+beta3=gamma3/alpha3-1
+beta4=gamma4/alpha4-1
+
+boxplot(alpha1,alpha2,alpha3,alpha4, xlab="Date", ylab="Species Richness")
+mtext(side=1,at=1,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=2,"5 May 2016",las=2,line=1)
+mtext(side=1,at=3,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=4,"15 Oct 2016",las=2,line=1)
+
+
+##Real stats or something
 colnames(date1)
-all.geog.dist=vegdist(date1[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date1,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date1,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:326])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
-## Variance partitioning not needed because no significance.
-
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date1[,5:205]~date1$TerrType)
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+dim(date1)
+rownames(date1)=date1[,1]
+Hdate1=diversity(date1[5:205], index="shannon")
+rownames(date2)=date2[,1]
+Hdate2=diversity(date2[5:205], index="shannon")
+rownames(date3)=date3[,1]
+Hdate3=diversity(date3[5:205], index="shannon")
+rownames(date4)=date4[,1]
+Hdate4=diversity(date4[5:205], index="shannon")
+boxplot(Hdate1, Hdate2, Hdate3, Hdate4, xlab="Date", ylab="Shannon's Index")
+mtext(side=1,at=1,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=2,"5 May 2016",las=2,line=1)
+mtext(side=1,at=3,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=4,"15 Oct 2016",las=2,line=1)
 
 
-####CORE PLOTS####
-date1=date1.2[date1.2$EP=="Core",]
-##rda by soil
-hel.rda.fulsoil = rda(date1[,5:205], date1[,215:239])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+#shannon's diversity by ecosystem type
+bot=pitfall[pitfall$TerrType=="B",]
+rownames(bot)=bot[,1]
+b1=bot[bot$Date=="10.6.15",]
+b2=bot[bot$Date=="5.5.16",]
+b3=bot[bot$Date=="8.10.16",]
+b4=bot[bot$Date=="10.15.16",]
+dim(bot)
+Hbot=diversity(bot[5:205], index="shannon")
+hb1=diversity(b1[5:205], index="shannon")
+hb2=diversity(b2[5:205], index="shannon")
+hb3=diversity(b3[5:205], index="shannon")
+hb4=diversity(b4[5:205], index="shannon")
+boxplot(Hbot,hb1, hb2, hb3, hb4, xlab="bottomland diversity", ylab="shannons diversity")
+mtext(side=1,at=1,"All Dates",las=2,line=1, srt=45)
+mtext(side=1,at=2,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=3,"5 May 2016",las=2,line=1)
+mtext(side=1,at=4,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=5,"15 Oct 2016",las=2,line=1)
 
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date1[,5:205],date1[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
 
-###Pitter patter, let's get atter. Let's do that sweet sweet forward selection
-##Forward selection
-hel.rda.fulsoil.none = rda(date1[,5:205]~1)
-hel.rda.fulsoil = rda(date1[,5:205], date1[,248:282])
+srb1=specnumber(b1[5:205], MARGIN=1)
+srb2=specnumber(b2[5:205], MARGIN=1)
+srb3=specnumber(b3[5:205], MARGIN=1)
+srb4=specnumber(b4[5:205], MARGIN=1)
+boxplot(srb1,srb2,srb3,srb4, xlab="bottomland richness", ylab="species richness")
+mtext(side=1,at=1,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=2,"5 May 2016",las=2,line=1)
+mtext(side=1,at=3,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=4,"15 Oct 2016",las=2,line=1)
 
-hel.rda.fulsoil.full=rda(date1[,5:205]~date1$ACERUB+date1$ACESAC+date1$ACESIL+date1$BETALL+date1$CARCAR+date1$CARCOR+date1$CARTOM+date1$CORFLO+date1$CRAPUN+date1$FAGAME+date1$FRAAME+date1$FRANIG+date1$HAMVIR+date1$LIRTUP+date1$MAGACU+date1$MALCOR+date1$NYSSYL+date1$OSTVIR+date1$PLAOCC+date1$POPDEL+date1$POPGRA+date1$PRUSER+date1$QUEALB+date1$QUEBIC+date1$QUEPAL+date1$QUERUB+date1$SALNIG+date1$SASALB+date1$TILAME+date1$TOXVER+date1$ULMAME+date1$ULMRUB+date1$ULMSP+date1$VIBLEN)
 
-tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
-tree.sel
+rip=pitfall[pitfall$TerrType=="R",]
+r1=rip[rip$Date=="10.6.15",]
+r2=rip[rip$Date=="5.5.16",]
+r3=rip[rip$Date=="8.10.16",]
+r4=rip[rip$Date=="10.15.16",]
+Hrip=diversity(rip[5:205], index="shannon")
+hr1=diversity(r1[5:205], index="shannon")
+hr2=diversity(r2[5:205], index="shannon")
+hr3=diversity(r3[5:205], index="shannon")
+hr4=diversity(r4[5:205], index="shannon")
+boxplot(Hrip, hr1, hr2, hr3, hr4, xlab="riparian diversity", ylab="shannons diversity")
+mtext(side=1,at=1,"All Dates",las=2,line=1, srt=45)
+mtext(side=1,at=2,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=3,"5 May 2016",las=2,line=1)
+mtext(side=1,at=4,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=5,"15 Oct 2016",las=2,line=1)
 
-##Just the variables forward selected
-hel.rda.fulsoil = rda(date1[,5:205], date1[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
 
-##Pitfall inverts by PCNM
-colnames(date1)
-all.geog.dist=vegdist(date1[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date1,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date1,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:307])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+srr1=specnumber(r1[5:205], MARGIN=1)
+srr2=specnumber(r2[5:205], MARGIN=1)
+srr3=specnumber(r3[5:205], MARGIN=1)
+srr4=specnumber(r4[5:205], MARGIN=1)
+boxplot(srr1,srr2,srr3,srr4, xlab="riparian richness", ylab="species richness")
+mtext(side=1,at=1,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=2,"5 May 2016",las=2,line=1)
+mtext(side=1,at=3,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=4,"15 Oct 2016",las=2,line=1)
 
-###Pitter patter, let's get atter. Let's do that sweet sweet forward selection
-##Forward selection
-hel.rda.fulsoil.none = rda(tree.hel.all.pcnm[,5:205]~1)
-hel.rda.fulsoil = rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:307])
 
-hel.rda.fulsoil.full=rda(tree.hel.all.pcnm[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24)
+upl=pitfall[pitfall$TerrType=="U",]
+u1=upl[upl$Date=="10.6.15",]
+u2=upl[upl$Date=="5.5.16",]
+u3=upl[upl$Date=="8.10.16",]
+u4=upl[upl$Date=="10.15.16",]
+Hupl=diversity(upl[5:205], index="shannon")
+hu1=diversity(u1[5:205], index="shannon")
+hu2=diversity(u2[5:205], index="shannon")
+hu3=diversity(u3[5:205], index="shannon")
+hu4=diversity(u4[5:205], index="shannon")
+boxplot(Hupl,hu1, hu2, hu3, hu4, xlab="upland diversity", ylab="shannons diversity")
+mtext(side=1,at=1,"All Dates",las=2,line=1, srt=45)
+mtext(side=1,at=2,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=3,"5 May 2016",las=2,line=1)
+mtext(side=1,at=4,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=5,"15 Oct 2016",las=2,line=1)
 
-tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
-tree.sel
 
-##Just the variables forward selected
-hel.rda.fulsoil = rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(289,284,306:307,299)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+sru1=specnumber(u1[5:205], MARGIN=1)
+sru2=specnumber(u2[5:205], MARGIN=1)
+sru3=specnumber(u3[5:205], MARGIN=1)
+sru4=specnumber(u4[5:205], MARGIN=1)
+boxplot(sru1,sru2,sru3,sru4, xlab="upland richness", ylab="species richness")
+mtext(side=1,at=1,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=2,"5 May 2016",las=2,line=1)
+mtext(side=1,at=3,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=4,"15 Oct 2016",las=2,line=1)
 
-# Now that we have these parsimonious models, NOW WE CAN PERFORM VARIANCE PARTITIONING!  Hurray!
-varpart(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(248:282)], tree.hel.all.pcnm[,c(289,284,306:307,299)])
-# The variance explained by soil variables and spatial structure clearly overlap. 
-# It also appears that there is more independent spatial structure in the trees than independent structuring by soil.
-# Are the soil variables significant after accounting for spatial structure, and vice versa?
-# Let's see.
-hel.rda.all.partpcnm=rda(tree.hel.all.pcnm[,10:43], tree.hel.all.pcnm[,c(248:282)], tree.hel.all.pcnm[,c(289,284,306:307,299)])
-anova(hel.rda.all.partpcnm)
-# Yes.
-hel.rda.all.partsoil=rda(tree.hel.all.pcnm[,10:43], tree.hel.all.pcnm[,c(289,284,306:307,299)], tree.hel.all.pcnm[,c(248:282)])
-anova(hel.rda.all.partsoil)
-# Also yes.  But only by p-value; that is really not much variance explained anymore.
 
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date1[,5:205]~date1$TerrType)
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+dis=pitfall[pitfall$TerrType=="D",]
+rownames(dis)=dis[,1]
+Hdis=diversity(dis[5:205], index="shannon")
 
-####CORE+EDGE####
-date1=date1.2[date1.2$EP!="Trans",]
-##rda by soil
-hel.rda.fulsoil = rda(date1[,5:205], date1[,215:239])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
+boxplot(Hbot, Hrip, Hupl, Hdis, xlab="Ecosystem", ylab="Shannon's Diversity")
+mtext(side=1,at=1,"Bottomland",las=2,line=1, srt=45)
+mtext(side=1,at=2,"Riparian",las=2,line=1)
+mtext(side=1,at=3,"Upland",las=2,line=1)
+mtext(side=1,at=4,"Disturbed",las=2,line=1)
 
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date1[,5:205],date1[,c(249:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
 
-##Pitfall inverts by PCNM
-colnames(date1)
-all.geog.dist=vegdist(date1[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date1,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date1,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:320])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
+halp=aov(Hbot~bot$Date+bot$Plot)
+summary(halp)
+TukeyHSD(halp)
+halp=aov(Hrip~rip$Date+rip$Plot)
+summary(halp)
+halp=aov(Hupl~upl$Date+upl$Plot)
+summary(halp)
+halp=aov(Hdis~dis$Date+dis$Plot)
+summary(halp)
 
-## Variance partitioning - Not needed because there's no pcnm effect
+##Ecotone Diversity and Richness
+#uplbot
+uplbot=pitfall[pitfall$TerrType=="UB"|pitfall$TerrType=="BU",]
+dim(uplbot)
+ub1=uplbot[uplbot$Date=="10.6.15",]
+ub2=uplbot[uplbot$Date=="5.5.16",]
+ub3=uplbot[uplbot$Date=="8.10.16",]
+ub4=uplbot[uplbot$Date=="10.15.16",]
 
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date1[,5:205]~date1$TerrType)
-anova(hel.rda.fulsoil)
+ubdall=diversity(uplbot[5:205], index="shannon")
+ubd1=diversity(ub1[5:205], index="shannon")
+ubd2=diversity(ub2[5:205], index="shannon")
+ubd3=diversity(ub3[5:205], index="shannon")
+ubd4=diversity(ub4[5:205], index="shannon")
+boxplot(ubdall, ubd1, ubd2, ubd3, ubd4, xlab="ub diversity", ylab="shannons diversity")
+mtext(side=1,at=1,"All Dates",las=2,line=1, srt=45)
+mtext(side=1,at=2,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=3,"5 May 2016",las=2,line=1)
+mtext(side=1,at=4,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=5,"15 Oct 2016",las=2,line=1)
+
+ubr1=specnumber(u1[5:205], MARGIN=1)
+ubr2=specnumber(u2[5:205], MARGIN=1)
+ubr3=specnumber(u3[5:205], MARGIN=1)
+ubr4=specnumber(u4[5:205], MARGIN=1)
+boxplot(ubr1,ubr2,ubr3,ubr4, xlab="UB spp richness", ylab="species richness")
+mtext(side=1,at=1,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=2,"5 May 2016",las=2,line=1)
+mtext(side=1,at=3,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=4,"15 Oct 2016",las=2,line=1)
+
+#ripbot
+ripbot=pitfall[pitfall$TerrType=="RB"|pitfall$TerrType=="BR",]
+rb1=ripbot[ripbot$Date=="10.6.15",]
+rb2=ripbot[ripbot$Date=="5.5.16",]
+rb3=ripbot[ripbot$Date=="8.10.16",]
+rb4=ripbot[ripbot$Date=="10.15.16",]
+
+rbdall=diversity(ripbot[5:205], index="shannon")
+rbd1=diversity(rb1[5:205], index="shannon")
+rbd2=diversity(rb2[5:205], index="shannon")
+rbd3=diversity(rb3[5:205], index="shannon")
+rbd4=diversity(rb4[5:205], index="shannon")
+boxplot(rbdall, rbd1, rbd2, rbd3, rbd4, xlab="RB diversity", ylab="shannons diversity")
+mtext(side=1,at=1,"All Dates",las=2,line=1, srt=45)
+mtext(side=1,at=2,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=3,"5 May 2016",las=2,line=1)
+mtext(side=1,at=4,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=5,"15 Oct 2016",las=2,line=1)
+
+rbr1=specnumber(u1[5:205], MARGIN=1)
+rbr2=specnumber(u2[5:205], MARGIN=1)
+rbr3=specnumber(u3[5:205], MARGIN=1)
+rbr4=specnumber(u4[5:205], MARGIN=1)
+boxplot(rbr1,rbr2,rbr3,rbr4, xlab="RB spp richness", ylab="species richness")
+mtext(side=1,at=1,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=2,"5 May 2016",las=2,line=1)
+mtext(side=1,at=3,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=4,"15 Oct 2016",las=2,line=1)
+
+#uplrip
+uplrip=pitfall[pitfall$TerrType=="UR"|pitfall$TerrType=="RU",]
+ur1=uplrip[uplrip$Date=="10.6.15",]
+ur2=uplrip[uplrip$Date=="5.5.16",]
+ur3=uplrip[uplrip$Date=="8.10.16",]
+ur4=uplrip[uplrip$Date=="10.15.16",]
+
+urdall=diversity(uplrip[5:205], index="shannon")
+urd1=diversity(ur1[5:205], index="shannon")
+urd2=diversity(ur2[5:205], index="shannon")
+urd3=diversity(ur3[5:205], index="shannon")
+urd4=diversity(ur4[5:205], index="shannon")
+boxplot(urdall,urd1, urd2, urd3, urd4, xlab="ur diversity", ylab="shannons diversity")
+mtext(side=1,at=1,"All Dates",las=2,line=1, srt=45)
+mtext(side=1,at=2,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=3,"5 May 2016",las=2,line=1)
+mtext(side=1,at=4,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=5,"15 Oct 2016",las=2,line=1)
+
+
+urr1=specnumber(u1[5:205], MARGIN=1)
+urr2=specnumber(u2[5:205], MARGIN=1)
+urr3=specnumber(u3[5:205], MARGIN=1)
+urr4=specnumber(u4[5:205], MARGIN=1)
+srripupl=boxplot(urr1, urr2, urr3, urr4, xlab="ur spp richness", ylab="species richness")
+mtext(side=1,at=1,"6 Oct 2015",las=2,line=1, srt=45)
+mtext(side=1,at=2,"5 May 2016",las=2,line=1)
+mtext(side=1,at=3,"10 Aug 2016",las=2,line=1)
+mtext(side=1,at=4,"15 Oct 2016",las=2,line=1)
+
+boxplot(hu4, urd4, hr4, xlab="Ecosystem", ylab="Shannons diversity")
+mtext(side=1,at=1,"U",las=2,line=1, srt=45)
+mtext(side=1,at=2,"UR",las=2,line=1)
+mtext(side=1,at=3,"R",las=2,line=1)
+
+boxplot(sru4, urr4, srr4, xlab="Ecosystem", ylab="species richness")
+mtext(side=1,at=1,"U",las=2,line=1, srt=45)
+mtext(side=1,at=2,"UR",las=2,line=1)
+mtext(side=1,at=3,"R",las=2,line=1)
+
+
+
+####GRAHING FOR ESA
+boxplot(hr1, hr2, hr3, hr4, ylab="Shannon's Diversity")
+title(main = "Riparian")
+
+boxplot(srr1,srr2,srr3,srr4, xlab="Date", ylab="Taxonomic Richness", ylim=c(5,25))
+mtext(side=1,at=1,"6 Oct 2015",las=0,line=1, srt=45)
+mtext(side=1,at=2,"5 May 2016",las=0,line=1)
+mtext(side=1,at=3,"10 Aug 2016",las=0,line=1)
+mtext(side=1,at=4,"15 Oct 2016",las=0,line=1)
+
+boxplot(urd1, urd2, urd3, urd4, xlab="") #Ecotone Diversity
+title(main="Riparian-Upland")
+
+
+srripupl=boxplot(urr1, urr2, urr3, urr4, xlab="Date") #SR RipUpl
+mtext(side=1,at=1,"6 Oct 2015",las=0,line=1, srt=45)
+mtext(side=1,at=2,"5 May 2016",las=0,line=1)
+mtext(side=1,at=3,"10 Aug 2016",las=0,line=1)
+mtext(side=1,at=4,"15 Oct 2016",las=0,line=1)
+
+boxplot(hu1, hu2, hu3, hu4, xlab="") #Upland Diversity
+title(main="Upland")
+
+boxplot(sru1,sru2,sru3,sru4, xlab="Date", main="Upland")
+mtext(side=1,at=1,"6 Oct 2015",las=0,line=1, srt=45)
+mtext(side=1,at=2,"5 May 2016",las=0,line=1)
+mtext(side=1,at=3,"10 Aug 2016",las=0,line=1)
+mtext(side=1,at=4,"15 Oct 2016",las=0,line=1)
+
+
+
+###
+pitfall.core=pitfall[pitfall$EP.x=="Core",]
+dim(pitfall.core)
+halldates=diversity(pitfall.core[,5:205], index="shannon")
+alldates=lme(halldates~TerrType.x*Date, random = ~ 1|Plot, data=pitfall.core)
+anova(alldates)
+
+sralldates=specnumber(pitfall.core[5:205], MARGIN=1)
+datesall=lme(sralldates~TerrType.x*Date, random=~1|Plot, data=pitfall.core)
+anova(datesall)
+
+pitfall.edge=pitfall[pitfall$EP.x!="Trans",]
+pitfall.edge=pitfall.edge[pitfall.edge$TerrType.x!="UR",]
+dim(pitfall.edge)
+
+halldates1=diversity(pitfall.edge[5:205], index="shannon")
+alldates1=lme(halldates1~TerrType.x*Date, random = ~ 1|Plot, data=pitfall.edge)
+anova(alldates1)
+
+sralldates1=specnumber(pitfall.edge[5:205], MARGIN=1)
+datesall1=lme(sralldates1~TerrType.x*Date, random=~1|Plot, data=pitfall.edge)
+anova(datesall1)
+summary(datesall1)
+
+pitfall.edge$TerrType.x
+colnames(pitfall)
+pitfall$TerrType.x
+
+
+colnames(pitfall)=pitfall[1,]
+lme(Hdate1~TerrType.x+Plot, data=date1)
 ```
-```{r RDA Date 2}
-#remove NAs.
-date2=na.omit(date2)
-#save a back-up for later, just in case.
-date2.2=date2
-##rda by soil
-hel.rda.fulsoil = rda(date2[,5:205], date2[,215:239])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date2[,5:205],date2[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by PCNM
-colnames(date2)
-all.geog.dist=vegdist(date2[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date2,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date2,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,284:323], tree.hel.all.pcnm[,299:317])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
-
-###Pitter patter, let's get atter. Let's do that sweet sweet forward selection
-##Forward selection
-hel.rda.fulsoil.none = rda(tree.hel.all.pcnm[,5:205]~1)
-hel.rda.fulsoil = rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:323])
-
-hel.rda.fulsoil.full=rda(tree.hel.all.pcnm[,5:205]~tree.hel.all.pcnm$PCNM1+tree.hel.all.pcnm$PCNM2+tree.hel.all.pcnm$PCNM3+tree.hel.all.pcnm$PCNM4+tree.hel.all.pcnm$PCNM5+tree.hel.all.pcnm$PCNM6+tree.hel.all.pcnm$PCNM7+tree.hel.all.pcnm$PCNM8+tree.hel.all.pcnm$PCNM9+tree.hel.all.pcnm$PCNM10+tree.hel.all.pcnm$PCNM11+tree.hel.all.pcnm$PCNM12+tree.hel.all.pcnm$PCNM13+tree.hel.all.pcnm$PCNM14+tree.hel.all.pcnm$PCNM15+tree.hel.all.pcnm$PCNM16+tree.hel.all.pcnm$PCNM17+tree.hel.all.pcnm$PCNM18+tree.hel.all.pcnm$PCNM19+tree.hel.all.pcnm$PCNM20+tree.hel.all.pcnm$PCNM21+tree.hel.all.pcnm$PCNM22+tree.hel.all.pcnm$PCNM23+tree.hel.all.pcnm$PCNM24+tree.hel.all.pcnm$PCNM25+tree.hel.all.pcnm$PCNM26+tree.hel.all.pcnm$PCNM27+tree.hel.all.pcnm$PCNM28+tree.hel.all.pcnm$PCNM29+tree.hel.all.pcnm$PCNM30+tree.hel.all.pcnm$PCNM31+tree.hel.all.pcnm$PCNM32+tree.hel.all.pcnm$PCNM33+tree.hel.all.pcnm$PCNM34+tree.hel.all.pcnm$PCNM35+tree.hel.all.pcnm$PCNM36+tree.hel.all.pcnm$PCNM37+tree.hel.all.pcnm$PCNM38+tree.hel.all.pcnm$PCNM39+tree.hel.all.pcnm$PCNM40)
-
-tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
-tree.sel
-
-##Just the variables forward selected
-hel.rda.fulsoil = rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,c(320)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date2[,5:205]~date2$TerrType)
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-####CORE PLOTS####
-date2=date2.2[date2.2$EP=="Core",]
-##rda by soil
-hel.rda.fulsoil = rda(date2[,5:205], date2[,215:239])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-###Pitter patter, let's get atter. Let's do that sweet sweet forward selection
-##Forward selection
-hel.rda.fulsoil.none = rda(date2[,5:205]~1)
-hel.rda.fulsoil = rda(date2[,5:205], date2[,215:239])
-
-hel.rda.fulsoil.full=rda(date2[,5:205]~date2$Ptot_long+date2$Po_long+date2$pH_long+date2$moist_long+date2$ps1_long+date2$ps2_long+date2$percc_long+date2$cton_long+date2$Ptot_nug+date2$Po_nug+date2$pH_nug+date2$moist_nug+date2$ps1_nug+date2$ps2_nug+date2$percc_nug+date2$pomc_nug+date2$cton_nug+date2$Ptot_short+date2$Po_short+date2$pH_short+date2$moist_short+date2$ps1_short+date2$percc_short+date2$pomc_short+date2$cton_short)
-
-tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
-tree.sel
-
-##Just the variables forward selected
-hel.rda.fulsoil = rda(date2[,5:205], date2[,c(222,239,238)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date2[,5:205],date2[,248:282])
-anova(hel.rda.fulsoil)
-
-##Pitfall inverts by PCNM
-colnames(date2)
-all.geog.dist=vegdist(date2[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date2,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date2,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:307])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
-
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date2[,5:205]~date2$TerrType)
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
 
 
-####CORE+EDGE####
-date2=date2.2[date2.2$EP!="Trans",]
-##rda by soil
-hel.rda.fulsoil = rda(date2[,5:205], date2[,215:239])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date2[,5:205],date2[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by PCNM
-colnames(date2)
-all.geog.dist=vegdist(date2[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date2,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date2,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:319])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
-
-## Variance partitioning - Not needed becausse no soil/pcnm effects.
-
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date2[,5:205]~date2$TerrType)
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-```
-```{r RDA Date 3}
-#remove NAs.
-date3=na.omit(date3)
-#save a back-up for later, just in case.
-date3.2=date3
-##rda by soil
-hel.rda.fulsoil = rda(date3[,5:205], date3[,215:239])
-anova(hel.rda.fulsoil)#AYO
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date3[,5:205],date3[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by PCNM
-colnames(date3)
-all.geog.dist=vegdist(date3[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date3,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date3,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:327])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
-
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date3[,5:205]~date3$TerrType)
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-
-####CORE PLOTS####
-date3=date3.2[date3.2$EP=="Core",]
-##rda by soil
-hel.rda.fulsoil = rda(date3[,5:205], date3[,215:239])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date3[,5:205],date3[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-###Pitter patter, let's get atter. Let's do that sweet sweet forward selection
-##Forward selection
-hel.rda.fulsoil.none = rda(date3[,5:205]~1)
-hel.rda.fulsoil = rda(date3[,5:205], date3[,248:282])
-
-hel.rda.fulsoil.full=rda(date3[,5:205]~date3$ACERUB+date3$ACESAC+date3$ACESIL+date3$BETALL+date3$CARCAR+date3$CARCOR+date3$CARTOM+date3$CORFLO+date3$CRAPUN+date3$FAGAME+date3$FRAAME+date3$FRANIG+date3$HAMVIR+date3$LIRTUP+date3$MAGACU+date3$MALCOR+date3$NYSSYL+date3$OSTVIR+date3$PLAOCC+date3$POPDEL+date3$POPGRA+date3$PRUSER+date3$QUEALB+date3$QUEBIC+date3$QUEPAL+date3$QUERUB+date3$SALNIG+date3$SASALB+date3$TILAME+date3$TOXVER+date3$ULMAME+date3$ULMRUB+date3$ULMSP+date3$VIBLEN)
-
-tree.sel=ordiR2step(hel.rda.fulsoil.none,scope=formula(hel.rda.fulsoil.full),Pin=0.05,R2scope=TRUE)
-tree.sel
-
-##Just the variables forward selected
-hel.rda.fulsoil = rda(date3[,5:205], date3[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by PCNM
-colnames(date3)
-all.geog.dist=vegdist(date3[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date3,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date3,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:308])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
-
-## Variance partitioning not needed because there's no pcnm effect.
-
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date3[,5:205]~date3$TerrType)
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-####CORE+EDGE####
-date3=date3.2[date3.2$EP!="Trans",]
-##rda by soil
-hel.rda.fulsoil = rda(date3[,5:205], date3[,215:239])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date3[,5:205],date3[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by PCNM
-colnames(date3)
-all.geog.dist=vegdist(date3[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date3,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date3,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:321])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
-
-## Variance partitioning not needed because no pcnm effect.
-
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date3[,5:205]~date3$TerrType)
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-```
-```{r RDA Date 4}
-#remove NAs.
-date4=na.omit(date4)
-#save a back-up for later, just in case.
-date4.2=date4
-##rda by soil
-hel.rda.fulsoil = rda(date4[,5:205], date4[,215:239])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date4[,5:205],date4[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by PCNM
-colnames(date4)
-all.geog.dist=vegdist(date4[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date4,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date4,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:326])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
-## No variance partitioning because no soil/pcnm effect
-
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date4[,5:205]~date4$TerrType)
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-####CORE PLOTS####
-date4=date4.2[date4.2$EP=="Core",]
-##rda by soil
-hel.rda.fulsoil = rda(date4[,5:205], date4[,215:239])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date4[,5:205],date4[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by PCNM
-colnames(date4)
-all.geog.dist=vegdist(date4[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date4,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date4,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:308])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
-
-## No variance partitioning because no soil/pcnm effects
-
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date4[,5:205]~date4$TerrType)
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-####CORE+EDGE####
-date4=date4.2[date4.2$EP!="Trans",]
-##rda by soil
-hel.rda.fulsoil = rda(date4[,5:205], date4[,215:239])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by trees
-hel.rda.fulsoil = rda(date4[,5:205],date4[,c(248:282)])
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-
-##Pitfall inverts by PCNM
-colnames(date4)
-all.geog.dist=vegdist(date4[,246:247],method="euclid")
-all.pcnm1=pcnm(all.geog.dist)
-all.pcnmvecs=all.pcnm1$vectors
-# If you can get the PCNM library to run, you could do the line below to select only significantly structured PCNMs
-#tree.hel.all.pcnm=cbind(date4,all.pcnmvecs[,which(all.pcnm1$Moran_I[,2]<0.05)])
-tree.hel.all.pcnm=cbind(date4,all.pcnmvecs)
-names(tree.hel.all.pcnm)
-# Now run step 1, global analysis
-hel.rda.all.fulpcnm=rda(tree.hel.all.pcnm[,5:205], tree.hel.all.pcnm[,284:321])
-anova(hel.rda.all.fulpcnm)
-RsquareAdj(hel.rda.all.fulpcnm)
-global.thresh=RsquareAdj(hel.rda.all.fulpcnm)$adj.r.squared
-
-## No variance partitioning because no soil/pcnm effects.
-
-##INVERTS BY ECOSYSTEM
-hel.rda.fulsoil = rda(date4[,5:205]~date4$TerrType)
-anova(hel.rda.fulsoil)
-RsquareAdj(hel.rda.fulsoil)
-global.thresh=RsquareAdj(hel.rda.fulsoil)$adj.r.squared
-```
 
 Decoupling Stats - Order-wide.
 ```{r Date 1}
